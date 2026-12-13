@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { validateStorageFilePath } from '@/utils/validation'
+import { checkRateLimit } from '@/utils/rate-limit'
 
 export async function POST(request) {
     try {
@@ -12,6 +13,14 @@ export async function POST(request) {
         const { data: { user }, error: authError } = await supabase.auth.getUser()
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        }
+
+        const rate = await checkRateLimit(`share-create:${user.id}`, { maxHits: 30, windowSeconds: 60 })
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Too many share links created. Please wait a minute.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfter) } }
+            )
         }
 
         const body = await request.json()

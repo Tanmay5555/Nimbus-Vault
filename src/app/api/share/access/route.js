@@ -2,6 +2,7 @@
 import { createAdminClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
+import { checkRateLimit, getClientIp } from '@/utils/rate-limit'
 
 const TOKEN_REGEX = /^[a-zA-Z0-9_-]{8,128}$/
 
@@ -12,6 +13,18 @@ export async function POST(request) {
 
         if (!token || typeof token !== 'string' || !TOKEN_REGEX.test(token)) {
             return NextResponse.json({ error: 'Valid token is required' }, { status: 400 })
+        }
+
+        const clientIp = getClientIp(request)
+        const rate = await checkRateLimit(`share-access:${clientIp}:${token}`, {
+            maxHits: 15,
+            windowSeconds: 60,
+        })
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Too many access attempts. Please try again later.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfter) } }
+            )
         }
 
         const supabase = createAdminClient()

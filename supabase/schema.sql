@@ -1,10 +1,10 @@
 -- Nimbus-Vault Supabase Database & Storage Schema
 -- Run this script in the Supabase SQL Editor before deploying or using sharing/metadata features.
 
--- 1. Private Storage Bucket & Row-Level Policies
-insert into storage.buckets (id, name, public)
-values ('files', 'files', false)
-on conflict (id) do update set public = false;
+-- 1. Private Storage Bucket (50 MB object limit) & Row-Level Policies
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('files', 'files', false, 52428800)
+on conflict (id) do update set public = false, file_size_limit = 52428800;
 
 drop policy if exists "Users can view their own storage files" on storage.objects;
 create policy "Users can view their own storage files"
@@ -150,3 +150,54 @@ create trigger trg_vault_items_updated_at
 before update on public.vault_items
 for each row
 execute function public.set_updated_at();
+
+-- 4. Serverless Rate Limiting Table & Atomic Check RPC
+create table if not exists public.rate_limits (
+    key text primary key,
+    hits integer not null default 1,
+    window_start timestamptz not null default now()
+);
+
+alter table public.rate_limits enable row level security;
+
+create or replace function public.check_rate_limit(
+    rate_key text,
+    max_hits integer,
+    window_seconds integer
+)
+returns table (allowed boolean, remaining integer, reset_after_seconds integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    now_ts timestamptz := clock_timestamp();
+    cur_hits integer;
+    cur_start timestamptz;
+    elapsed_seconds integer;
+begin
+    insert into public.rate_limits as rl (key, hits, window_start)
+    values (rate_key, 1, now_ts)
+    on conflict (key) do update
+    set
+        hits = case
+            when extract(epoch from (now_ts - rl.window_start)) >= window_seconds then 1
+            else rl.hits + 1
+        end,
+        window_start = case
+            when extract(epoch from (now_ts - rl.window_start)) >= window_seconds then now_ts
+            else rl.window_start
+        end
+    returning rl.hits, rl.window_start into cur_hits, cur_start;
+
+    elapsed_seconds := greatest(0, floor(extract(epoch from (now_ts - cur_start)))::integer);
+
+    return query select
+        (cur_hits <= max_hits) as allowed,
+        greatest(0, max_hits - cur_hits) as remaining,
+        greatest(1, window_seconds - elapsed_seconds) as reset_after_seconds;
+end;
+$$;
+
+revoke all on function public.check_rate_limit(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.check_rate_limit(text, integer, integer) to service_role;

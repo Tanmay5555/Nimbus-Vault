@@ -1,125 +1,127 @@
-# ☁️ Nimbus-Vault
+# Nimbus-Vault
 
-> **Next-Generation Cloud Storage & Vault Experience with Time-Adaptive Gradients & Integrated AI**
+> **Private Cloud Storage & File Sharing Vault built with Next.js 16, React 19, Tailwind CSS v4, and Supabase**
 
-Nimbus-Vault is a feature-rich, high-performance cloud storage web application built with **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS v4**, and **Supabase**. It brings intelligent file management, dynamic aesthetic customization, command palette navigation, and real-time storage analytics into one unified vault.
-
----
-
-## ✨ Features
-
-- 🌅 **Time-Adaptive Dynamic Gradients**: Immersive background and UI themes that dynamically adjust based on the current time of day (Morning Dawn, Golden Noon, Dusk Horizon, Midnight Aurora, Solar Eclipse, Neon Cyber, and Seasonal/Festival themes).
-- 📁 **Advanced File Management**: Effortless file uploads, organizing, filtering, batch operations, and instant search.
-- 🔍 **File Inspector & Preview**: Side-drawer inspector offering file metadata analysis, file type previews, quick actions, and direct share options.
-- ⚡ **Command Palette (`Ctrl + K` / `Cmd + K`)**: Quick keyboard navigation across your entire vault, instant file search, theme switching, and quick shortcuts.
-- 🤖 **AI Assistant Chat Widget**: Integrated AI agent powered by Vercel AI SDK to help search files, answer questions, and assist with storage management.
-- 📊 **Storage Analytics Dashboard**: Breakdown of storage consumption, file category distribution (Images, Documents, Videos, Audio, Archives), and quota metrics.
-- 🔗 **Secure Share Dialog & Link Generation**: Create custom share links with password protection, expiration dates, download permissions, and access controls.
-- 📜 **Activity Log & Audit Trail**: Complete activity tracking for file operations, sharing events, authentication logs, and settings changes.
-- 🔐 **Authentication & User Profile**: Built-in authentication powered by Supabase Auth with custom user profiles and settings management.
-- 💳 **Billing & Subscription Plans**: Interactive billing dashboard supporting Free, Pro, and Enterprise tiers with storage upgrades.
+Live Deployment: [nimbus-vault-blue.vercel.app](https://nimbus-vault-blue.vercel.app/)
 
 ---
 
-## 🛠️ Tech Stack
+## Features
 
-- **Framework**: [Next.js 16 (App Router)](https://nextjs.org/)
-- **Library**: [React 19](https://react.dev/)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) & Vanilla CSS animations
-- **Database & Auth**: [Supabase](https://supabase.com/) (`@supabase/supabase-js`, `@supabase/ssr`)
-- **AI Integration**: [Vercel AI SDK](https://sdk.vercel.ai/docs) (`@ai-sdk/openai`, `ai`)
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **UI Components**: Radix UI Primitives (`Dialog`, `Popover`, `Switch`, `Label`, `Slot`)
+- **Private User-Scoped Cloud Storage:** Upload files and nested folders via file picker or drag-and-drop, backed by private Supabase Storage (`files` bucket) with Row-Level Security (`auth.uid()` folder isolation).
+- **In-Browser File Inspector & Live Previews:** Side-drawer inspector fetching short-lived signed URLs for images, PDFs, audio, video, and small text/code files, plus inline file renaming.
+- **Postgres-Synced Metadata, Trash & Restore:** Stars, category tags (`Important`, `Work`, `Personal`, `Draft`), original-path Trash/Restore, recursive folder deletion, and Empty Trash purge backed by `vault_items` in Postgres.
+- **Protected Share Links:** Generate cryptographically random share tokens with optional `bcryptjs` password protection, expiration dates, view counters, and server-signed download URLs.
+- **Storage Quota & Rate Limiting:** Server-side 50 MB per-file / 10 GB per-user quota checks (`/api/files/upload-check`), blocked executable extension validation, and Postgres-backed rate limiting (`check_rate_limit` RPC) on AI and share endpoints.
+- **Next.js 16 Route Protection:** Session refresh and optimistic route guarding via `src/proxy.js`, paired with server-side `supabase.auth.getUser()` verification.
+- **Command Palette & Time-Adaptive UI:** `Ctrl+K` / `Cmd+K` quick navigation, light/dark themes (`next-themes`), and 4 clock-based UI palettes (`Morning Dawn`, `Sunlit Day`, `Golden Sunset`, `Midnight Cosmic`).
+- **Authenticated AI Assistant:** Streaming chat widget powered by the Vercel AI SDK (`@ai-sdk/openai`) behind authenticated, rate-limited `/api/chat`.
 
 ---
 
-## 🚀 Getting Started
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router + `src/proxy.js`)
+- **UI:** React 19, Tailwind CSS v4, Radix UI Primitives, Lucide Icons
+- **Auth, DB & Storage:** Supabase (`@supabase/ssr`, `@supabase/supabase-js`, PostgreSQL + RLS + Storage)
+- **AI Integration:** Vercel AI SDK (`ai`, `@ai-sdk/openai`)
+- **Security & Testing:** `bcryptjs`, Node `crypto`, Vitest, GitHub Actions CI
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
-- **Node.js**: v18.17 or higher
-- **npm** / **yarn** / **pnpm** / **bun**
-- A **Supabase** project (for database and authentication)
+- **Node.js:** v22 LTS (or v20+)
+- A **Supabase** project
+- An **OpenAI API key** (optional, required only for `/api/chat`)
 
-### 1. Clone the Repository
+### 1. Clone & Install
 
 ```bash
 git clone https://github.com/Tanmay5555/Nimbus-Vault.git
 cd Nimbus-Vault
-```
-
-### 2. Install Dependencies
-
-```bash
 npm install
 ```
 
+### 2. Provision Supabase Schema & Storage Policies
+
+Open the **Supabase SQL Editor** in your project dashboard and run [supabase/schema.sql](supabase/schema.sql). This creates:
+- The private `files` storage bucket (50 MB object limit) with user-scoped `storage.objects` RLS policies
+- `public.file_shares` with owner-only RLS and `increment_share_views` RPC
+- `public.vault_items` with owner-only RLS for stars, tags, trash restore paths, and storage quota accounting
+- `public.rate_limits` and atomic `check_rate_limit` RPC
+
 ### 3. Configure Environment Variables
 
-Create a `.env.local` file in the root directory and populate it with your credentials:
+Copy `.env.example` to `.env.local` and fill in your credentials (never commit `.env.local` or expose `SUPABASE_SERVICE_ROLE_KEY` with `NEXT_PUBLIC_`):
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-OPENAI_API_KEY=your_openai_api_key # Optional for AI Assistant
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+OPENAI_API_KEY=your_openai_api_key
 ```
 
-### 4. Run the Development Server
+Set the same variables in your **Vercel Project Settings** before deploying.
+
+### 4. Run Locally
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser to view Nimbus-Vault.
+Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
 Nimbus-Vault/
+├── .github/workflows/ci.yml      # GitHub Actions (lint, test, build)
+├── supabase/schema.sql           # Postgres tables, RPCs, RLS & storage policies
 ├── src/
+│   ├── proxy.js                  # Next.js 16 session refresh & route guard
 │   ├── app/
-│   │   ├── api/             # API routes (Chat AI, Share links)
-│   │   ├── auth/            # Auth callback handlers
-│   │   ├── billing/         # Billing & Subscription page
-│   │   ├── login/           # Login authentication page
-│   │   ├── profile/         # User profile & settings page
-│   │   ├── share/           # Shared file view routes
-│   │   ├── signup/          # User registration page
-│   │   ├── subscription/    # Plan management
-│   │   ├── globals.css      # Design system & gradient themes
-│   │   ├── layout.jsx       # Root layout & providers
-│   │   └── page.jsx         # Main dashboard & home landing view
+│   │   ├── api/
+│   │   │   ├── chat/             # Authenticated, rate-limited AI stream endpoint
+│   │   │   ├── files/upload-check/ # Quota & upload validation gate
+│   │   │   └── share/            # Share creation, token metadata & unlock endpoints
+│   │   ├── auth/                 # Callback & auth-code-error routes
+│   │   ├── login/                # Email/password sign-in
+│   │   ├── signup/               # Registration
+│   │   ├── profile/              # Profile settings, private avatar & password reset
+│   │   ├── share/[token]/        # Public share download page
+│   │   └── page.jsx              # Modular dashboard orchestrator
 │   ├── components/
-│   │   ├── activity-log-modal.jsx
-│   │   ├── chat-widget.jsx
-│   │   ├── command-palette.jsx
-│   │   ├── file-inspector.jsx
-│   │   ├── home-landing.jsx
-│   │   ├── share-dialog.jsx
-│   │   ├── storage-analytics.jsx
-│   │   ├── time-gradient-selector.jsx
-│   │   ├── providers/       # Theme & time gradient context providers
-│   │   └── ui/              # Reusable UI primitives
+│   │   ├── dashboard/            # Sidebar, header, stat cards, grid/list views, batch bar
+│   │   ├── providers/            # Theme & time-gradient context providers
+│   │   └── ui/                   # Reusable Radix/Tailwind primitives
+│   ├── hooks/use-vault-files.js  # Storage, metadata & batch operations hook
 │   └── utils/
-│       └── supabase/        # Supabase client & server utility modules
-├── public/                  # Static assets and icons
-├── package.json
-└── README.md
+│       ├── format.js             # File size, category & tag helpers
+│       ├── rate-limit.js         # Postgres RPC rate limiter (+ local fallback)
+│       ├── validation.js         # Path traversal, filename & upload validation
+│       └── supabase/             # Browser, SSR server & admin clients
+├── tests/                        # Vitest unit & API route tests
+├── next.config.mjs               # Security response headers
+└── vitest.config.mjs             # Vitest configuration
 ```
 
 ---
 
-## 📝 Available Scripts
+## Available Scripts
 
-- `npm run dev` - Launches the Next.js development server.
-- `npm run build` - Builds the application for production deployment.
-- `npm run start` - Starts the production server.
-- `npm run lint` - Runs ESLint code checks.
+- `npm run dev` — Start local development server
+- `npm run lint` — Run ESLint
+- `npm test` — Run Vitest unit and API route tests
+- `npm run build` — Create production build
+- `npm run start` — Start production server
 
 ---
 
-## 📄 License
+## License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+Distributed under the MIT License.

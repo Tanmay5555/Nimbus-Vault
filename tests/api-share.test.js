@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import bcrypt from 'bcryptjs'
+import { resetMemoryRateLimits } from '@/utils/rate-limit'
 
 const mockCreateClient = vi.fn()
 const mockCreateAdminClient = vi.fn()
@@ -16,6 +17,7 @@ import { POST as accessShare } from '@/app/api/share/access/route'
 describe('Share API routes', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        resetMemoryRateLimits()
     })
 
     it('rejects unauthenticated requests to /api/share/create with 401', async () => {

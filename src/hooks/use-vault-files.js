@@ -186,6 +186,25 @@ export function useVaultFiles({ view, addToast }) {
             return false
         }
 
+        try {
+            const quotaRes = await fetch('/api/files/upload-check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    fileName: validation.fileName,
+                    fileSize: file.size || 0,
+                }),
+            })
+            if (!quotaRes.ok) {
+                const quotaData = await quotaRes.json().catch(() => ({}))
+                addToast(quotaData.error || 'Upload blocked by quota or validation policy.', 'error')
+                return false
+            }
+        } catch {
+            addToast('Unable to verify storage quota with the server.', 'error')
+            return false
+        }
+
         const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
         const filePath = `${user.id}/${pathString}${relativePath}${validation.fileName}`
 

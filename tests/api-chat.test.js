@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { resetMemoryRateLimits } from '@/utils/rate-limit'
 
 const mockCreateClient = vi.fn()
 
 vi.mock('@/utils/supabase/server', () => ({
     createClient: () => mockCreateClient(),
+    createAdminClient: () => {
+        throw new Error('No admin client in unit test')
+    },
 }))
 
 import { POST as postChat } from '@/app/api/chat/route'
@@ -11,6 +15,7 @@ import { POST as postChat } from '@/app/api/chat/route'
 describe('POST /api/chat', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        resetMemoryRateLimits()
     })
 
     it('returns 401 when user is unauthenticated', async () => {

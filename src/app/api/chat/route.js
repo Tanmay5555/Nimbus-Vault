@@ -2,6 +2,7 @@ import { openai } from '@ai-sdk/openai'
 import { streamText } from 'ai'
 import { createClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
+import { checkRateLimit } from '@/utils/rate-limit'
 
 export const maxDuration = 30
 
@@ -34,6 +35,14 @@ export async function POST(req) {
         const { data: { user }, error: authError } = await supabase.auth.getUser()
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        }
+
+        const rate = await checkRateLimit(`chat:${user.id}`, { maxHits: 20, windowSeconds: 60 })
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Rate limit exceeded. Please wait before sending more messages.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfter) } }
+            )
         }
 
         if (!process.env.OPENAI_API_KEY) {
