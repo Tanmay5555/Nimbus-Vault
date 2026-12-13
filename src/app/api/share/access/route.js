@@ -1,21 +1,24 @@
 
-import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 
+const TOKEN_REGEX = /^[a-zA-Z0-9_-]{8,128}$/
+
 export async function POST(request) {
-    const supabase = await createClient()
-
     try {
-        const { token, password } = await request.json()
+        const body = await request.json()
+        const { token, password } = body || {}
 
-        if (!token) {
-            return NextResponse.json({ error: 'Token required' }, { status: 400 })
+        if (!token || typeof token !== 'string' || !TOKEN_REGEX.test(token)) {
+            return NextResponse.json({ error: 'Valid token is required' }, { status: 400 })
         }
+
+        const supabase = createAdminClient()
 
         const { data: share, error } = await supabase
             .from('file_shares')
-            .select('*')
+            .select('id, file_path, password_hash, expires_at, views')
             .eq('token', token)
             .single()
 
@@ -23,15 +26,16 @@ export async function POST(request) {
             return NextResponse.json({ error: 'Share not found' }, { status: 404 })
         }
 
-        // Check expiry
         if (share.expires_at && new Date(share.expires_at) < new Date()) {
             return NextResponse.json({ error: 'Link expired' }, { status: 410 })
         }
 
-        // Check Password
         if (share.password_hash) {
-            if (!password) { // If password protected but none provided
-                return NextResponse.json({ error: 'Password required', isPasswordProtected: true }, { status: 401 })
+            if (!password || typeof password !== 'string') {
+                return NextResponse.json(
+                    { error: 'Password required', isPasswordProtected: true },
+                    { status: 401 }
+                )
             }
 
             const match = await bcrypt.compare(password, share.password_hash)
@@ -40,29 +44,33 @@ export async function POST(request) {
             }
         }
 
-        // If authorized, get signed URL
+        const fileName = share.file_path.split('/').pop() || 'download'
+
         const { data: signedData, error: signedError } = await supabase.storage
             .from('files')
-            .createSignedUrl(share.file_path, 3600) // 1 hour
+            .createSignedUrl(share.file_path, 3600, { download: fileName })
 
-        if (signedError) {
-            console.error('Storage Error:', signedError)
+        if (signedError || !signedData?.signedUrl) {
+            console.error('Storage Signed URL Error:', signedError)
             return NextResponse.json({ error: 'Could not generate download link' }, { status: 500 })
         }
 
-        // Increment views (optional, simple update for now)
-        await supabase
-            .from('file_shares')
-            .update({ views: (share.views || 0) + 1 })
-            .eq('id', share.id)
+        const { error: rpcError } = await supabase.rpc('increment_share_views', {
+            share_id: share.id,
+        })
+        if (rpcError) {
+            await supabase
+                .from('file_shares')
+                .update({ views: (share.views || 0) + 1 })
+                .eq('id', share.id)
+        }
 
         return NextResponse.json({
             success: true,
-            downloadUrl: signedData.signedUrl
+            downloadUrl: signedData.signedUrl,
         })
-
     } catch (err) {
-        console.error('Server Error:', err)
+        console.error('Share Access Error:', err)
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
     }
 }

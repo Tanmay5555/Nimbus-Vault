@@ -20,11 +20,20 @@ export function ShareDialog({ filePath, isOpen, onClose }) {
     const [isPasswordEnabled, setIsPasswordEnabled] = useState(false)
     const [loading, setLoading] = useState(false)
     const [generatedLink, setGeneratedLink] = useState(null)
+    const [errorMessage, setErrorMessage] = useState(null)
     const [copied, setCopied] = useState(false)
     const { addToast } = useToast()
 
     const handleCreateShare = async () => {
+        if (isPasswordEnabled && password.trim().length < 4) {
+            const msg = 'Password must be at least 4 characters.'
+            setErrorMessage(msg)
+            addToast(msg, 'error')
+            return
+        }
+
         setLoading(true)
+        setErrorMessage(null)
         try {
             const response = await fetch('/api/share/create', {
                 method: 'POST',
@@ -45,12 +54,9 @@ export function ShareDialog({ filePath, isOpen, onClose }) {
             setGeneratedLink(data.shareUrl)
             addToast('Share link created successfully!', 'success')
         } catch (error) {
-            console.error(error)
-            addToast(error.message || 'Share link creation failed. (Simulating link)', 'info')
-            // Fallback for offline/demo mode without database setup
-            const fakeToken = Math.random().toString(36).substring(2, 12)
-            const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
-            setGeneratedLink(`${origin}/share/${fakeToken}`)
+            const msg = error.message || 'Failed to create share link'
+            setErrorMessage(msg)
+            addToast(msg, 'error')
         } finally {
             setLoading(false)
         }
@@ -70,6 +76,7 @@ export function ShareDialog({ filePath, isOpen, onClose }) {
         setShowPassword(false)
         setExpiresAt(null)
         setIsPasswordEnabled(false)
+        setErrorMessage(null)
         onClose()
     }
 
@@ -185,6 +192,12 @@ export function ShareDialog({ filePath, isOpen, onClose }) {
                                 </PopoverContent>
                             </Popover>
                         </div>
+
+                        {errorMessage && (
+                            <p className="text-xs text-rose-500 font-medium bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl p-3">
+                                {errorMessage}
+                            </p>
+                        )}
                     </div>
                 ) : (
                     <div className="py-6 space-y-4">

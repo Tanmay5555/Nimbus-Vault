@@ -1,65 +1,85 @@
-import { openai } from '@ai-sdk/openai';
-import { streamText } from 'ai';
+import { openai } from '@ai-sdk/openai'
+import { streamText } from 'ai'
+import { createClient } from '@/utils/supabase/server'
+import { NextResponse } from 'next/server'
 
-// Allow streaming responses up to 30 seconds
-export const maxDuration = 30;
+export const maxDuration = 30
+
+const MAX_MESSAGES = 30
+const MAX_MESSAGE_LENGTH = 4000
+
+function sanitizeMessages(rawMessages) {
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+        return null
+    }
+
+    const bounded = rawMessages.slice(-MAX_MESSAGES)
+    const sanitized = []
+
+    for (const msg of bounded) {
+        if (!msg || typeof msg !== 'object') return null
+        if (msg.role !== 'user' && msg.role !== 'assistant') return null
+        if (typeof msg.content !== 'string') return null
+        const trimmed = msg.content.trim()
+        if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH) return null
+        sanitized.push({ role: msg.role, content: trimmed })
+    }
+
+    return sanitized
+}
 
 export async function POST(req) {
     try {
-        const { messages } = await req.json();
-
-        // --- MOCK FALLBACK MODE ---
-        // If the API key is missing or the specific quota-exceeded key is being used,
-        // we return a mock streaming response so the chat widget can still be tested!
-        if (!process.env.OPENAI_API_KEY || process.env.OPENAI_API_KEY.startsWith('sk-proj-uY-Pj')) {
-            const lastMessage = messages[messages.length - 1]?.content || "";
-            const mockText = `I am operating in **Mock Mode** because the OpenAI API key has exceeded its billing quota.\n\nI received your message: *" ${lastMessage} "*\n\nTo restore full AI functionality, please add billing credits to your OpenAI account, generate a new key, and update the \`OPENAI_API_KEY\` in your \`.env.local\` file!`;
-            
-            const stream = new ReadableStream({
-                async start(controller) {
-                    const encoder = new TextEncoder();
-                    const words = mockText.split(' ');
-                    for (const word of words) {
-                        controller.enqueue(encoder.encode(word + ' '));
-                        await new Promise(r => setTimeout(r, 40)); // Simulate typing effect
-                    }
-                    controller.close();
-                }
-            });
-
-            return new Response(stream, {
-                headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-            });
+        const supabase = await createClient()
+        const { data: { user }, error: authError } = await supabase.auth.getUser()
+        if (authError || !user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         }
 
-        // --- REAL OPENAI CALL (If a new, valid key is provided) ---
+        if (!process.env.OPENAI_API_KEY) {
+            return NextResponse.json(
+                { error: 'AI assistant is not configured on this server.' },
+                { status: 503 }
+            )
+        }
+
+        const body = await req.json()
+        const messages = sanitizeMessages(body?.messages)
+        if (!messages) {
+            return NextResponse.json(
+                { error: 'Invalid messages payload.' },
+                { status: 400 }
+            )
+        }
+
         const result = streamText({
-            model: openai('gpt-3.5-turbo'),
+            model: openai('gpt-4o-mini'),
             messages,
-            system: "You are Nimbus, a helpful AI assistant for a cloud storage platform called NimbusVault. assist users with file management questions and general inquiries. Keep responses concise and friendly."
-        });
+            system: 'You are Nimbus, a helpful AI assistant for a cloud storage platform called NimbusVault. Assist users with file management questions and general inquiries. Keep responses concise and friendly.',
+        })
 
         const stream = new ReadableStream({
             async start(controller) {
-                const encoder = new TextEncoder();
+                const encoder = new TextEncoder()
                 try {
                     for await (const chunk of result.textStream) {
-                        controller.enqueue(encoder.encode(chunk));
+                        controller.enqueue(encoder.encode(chunk))
                     }
                 } catch (err) {
-                    console.error("Stream Error:", err);
-                    controller.enqueue(encoder.encode("\n\n[Error: Connection interrupted or quota exceeded. Check OpenAI billing limits.]"));
+                    console.error('Stream Error:', err)
                 }
-                controller.close();
-            }
-        });
+                controller.close()
+            },
+        })
 
         return new Response(stream, {
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-        });
-
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        })
     } catch (error) {
-        console.error("Chat Setup Error:", error);
-        return new Response("Sorry, I encountered an error. Please try again later.", { status: 500 });
+        console.error('Chat Setup Error:', error)
+        return NextResponse.json(
+            { error: 'Unable to process AI request.' },
+            { status: 500 }
+        )
     }
 }

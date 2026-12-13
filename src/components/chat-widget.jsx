@@ -30,6 +30,19 @@ export function ChatWidget() {
         }
     }, [isOpen, isMinimized]);
 
+    useEffect(() => {
+        const handleOpenChat = (event) => {
+            const prompt = event?.detail?.prompt;
+            setIsOpen(true);
+            setIsMinimized(false);
+            if (typeof prompt === 'string' && prompt.trim()) {
+                setInput(prompt);
+            }
+        };
+        window.addEventListener('nimbus:open-chat', handleOpenChat);
+        return () => window.removeEventListener('nimbus:open-chat', handleOpenChat);
+    }, []);
+
     const suggestions = [
         "How do I share a file with password?",
         "What is my storage limit?",
@@ -51,7 +64,17 @@ export function ChatWidget() {
                 body: JSON.stringify({ messages: [...messages, userMessage] })
             });
 
-            if (!response.ok) throw new Error('Failed to send message');
+            if (!response.ok) {
+                let errMsg = 'Failed to send message';
+                try {
+                    const errData = await response.json();
+                    if (errData?.error) errMsg = errData.error;
+                } catch {}
+                if (response.status === 401) {
+                    errMsg = 'Please sign in to use Nimbus AI Assistant.';
+                }
+                throw new Error(errMsg);
+            }
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
@@ -80,7 +103,7 @@ export function ChatWidget() {
             setMessages(prev => [...prev, {
                 id: Date.now().toString(),
                 role: 'assistant',
-                content: "Sorry, I'm having trouble connecting right now. Please try again."
+                content: error.message || "Sorry, I'm having trouble connecting right now. Please try again."
             }]);
         } finally {
             setIsLoading(false);

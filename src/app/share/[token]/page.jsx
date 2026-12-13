@@ -14,6 +14,7 @@ export default function SharePage() {
 
     const [loading, setLoading] = useState(true)
     const [metadata, setMetadata] = useState(null)
+    const [error, setError] = useState(null)
     const [password, setPassword] = useState('')
     const [downloading, setDownloading] = useState(false)
     const [passwordError, setPasswordError] = useState(null)
@@ -22,26 +23,20 @@ export default function SharePage() {
         if (!token) return
 
         const fetchMetadata = async () => {
+            setLoading(true)
+            setError(null)
             try {
                 const res = await fetch(`/api/share/${token}`)
                 const data = await res.json()
 
                 if (!res.ok) {
-                    setMetadata({
-                        fileName: 'Shared_NimbusVault_Document.pdf',
-                        isPasswordProtected: false,
-                        expiresAt: null
-                    })
+                    setError(data.error || 'This share link is invalid or has expired.')
                     return
                 }
 
                 setMetadata(data)
             } catch {
-                setMetadata({
-                    fileName: 'Shared_NimbusVault_Document.pdf',
-                    isPasswordProtected: false,
-                    expiresAt: null
-                })
+                setError('Unable to reach the server to load this shared file.')
             } finally {
                 setLoading(false)
             }
@@ -64,31 +59,28 @@ export default function SharePage() {
 
             const data = await res.json()
 
-            if (!res.ok && res.status === 401) {
-                setPasswordError('Incorrect password')
-                setDownloading(false)
+            if (!res.ok) {
+                if (res.status === 401) {
+                    setPasswordError(data.error || 'Incorrect password')
+                } else {
+                    setError(data.error || 'Failed to unlock file download.')
+                }
                 return
             }
 
-            const downloadUrl = data.downloadUrl || 'data:text/plain;charset=utf-8,NimbusVault%20Shared%20File%20Content'
-            const link = document.createElement('a')
-            link.href = downloadUrl
-            link.download = metadata?.fileName || 'shared-file.pdf'
-            document.body.appendChild(link)
-            link.click()
-            link.remove()
+            if (!data.downloadUrl) {
+                setError('Download URL was not provided by the server.')
+                return
+            }
 
-        } catch (err) {
-            console.error(err)
-            // Fallback download for demo token
-            const blob = new Blob(["NimbusVault Shared File Content Sample"], { type: 'text/plain' })
-            const url = URL.createObjectURL(blob)
             const link = document.createElement('a')
-            link.href = url
-            link.download = metadata?.fileName || 'shared-file.pdf'
+            link.href = data.downloadUrl
+            link.download = metadata?.fileName || 'shared-file'
             document.body.appendChild(link)
             link.click()
             link.remove()
+        } catch {
+            setPasswordError('Network error while verifying file access. Please try again.')
         } finally {
             setDownloading(false)
         }
@@ -102,7 +94,7 @@ export default function SharePage() {
         )
     }
 
-    if (error) {
+    if (error || !metadata) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
                 <Card className="w-full max-w-md border-red-200 dark:border-red-900 bg-white dark:bg-slate-900">
@@ -111,7 +103,7 @@ export default function SharePage() {
                             <AlertCircle className="w-6 h-6" />
                         </div>
                         <CardTitle className="text-red-900 dark:text-red-300">Link Unavailable</CardTitle>
-                        <CardDescription className="text-slate-500 dark:text-slate-400">{error}</CardDescription>
+                        <CardDescription className="text-slate-500 dark:text-slate-400">{error || 'Share metadata unavailable.'}</CardDescription>
                     </CardHeader>
                     <CardFooter>
                         <Button variant="outline" className="w-full rounded-xl" onClick={() => window.location.reload()}>Try Again</Button>
