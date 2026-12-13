@@ -1,46 +1,86 @@
 
+import crypto from 'node:crypto'
 import { createClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
+import { validateStorageFilePath } from '@/utils/validation'
 
 export async function POST(request) {
-    const supabase = await createClient()
-
-    // Auth check
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     try {
-        const { filePath, password, expiresAt } = await request.json()
+        const supabase = await createClient()
 
-        if (!filePath) {
-            return NextResponse.json({ error: 'File path required' }, { status: 400 })
+        const { data: { user }, error: authError } = await supabase.auth.getUser()
+        if (authError || !user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
         }
 
-        // Generate unique token (simple alphanumeric)
-        const token = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10)
+        const body = await request.json()
+        const { filePath, password, expiresAt } = body || {}
+
+        if (!filePath || typeof filePath !== 'string') {
+            return NextResponse.json({ error: 'File path is required' }, { status: 400 })
+        }
+
+        const normalizedPath = validateStorageFilePath(filePath, user.id)
+        if (!normalizedPath) {
+            return NextResponse.json({ error: 'Forbidden: invalid or unauthorized file path' }, { status: 403 })
+        }
+
+        const lastSlash = normalizedPath.lastIndexOf('/')
+        const dirPath = normalizedPath.slice(0, lastSlash)
+        const fileName = normalizedPath.slice(lastSlash + 1)
+
+        const { data: storageItems, error: listError } = await supabase.storage
+            .from('files')
+            .list(dirPath, { search: fileName, limit: 100 })
+
+        if (listError) {
+            return NextResponse.json({ error: 'Failed to verify file existence' }, { status: 500 })
+        }
+
+        const fileExists = storageItems?.some((item) => item.name === fileName && item.metadata)
+        if (!fileExists) {
+            return NextResponse.json({ error: 'File not found' }, { status: 404 })
+        }
 
         let passwordHash = null
-        if (password) {
+        if (password !== null && password !== undefined && password !== '') {
+            if (typeof password !== 'string' || password.length < 4 || password.length > 128) {
+                return NextResponse.json(
+                    { error: 'Password must be between 4 and 128 characters' },
+                    { status: 400 }
+                )
+            }
             passwordHash = await bcrypt.hash(password, 10)
         }
+
+        let validExpiresAt = null
+        if (expiresAt !== null && expiresAt !== undefined && expiresAt !== '') {
+            const parsedDate = new Date(expiresAt)
+            if (Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+                return NextResponse.json(
+                    { error: 'Expiration date must be a valid future date' },
+                    { status: 400 }
+                )
+            }
+            validExpiresAt = parsedDate.toISOString()
+        }
+
+        const token = crypto.randomBytes(16).toString('hex')
 
         const { error } = await supabase
             .from('file_shares')
             .insert({
                 user_id: user.id,
-                file_path: filePath,
-                token: token,
+                file_path: normalizedPath,
+                token,
                 password_hash: passwordHash,
-                expires_at: expiresAt || null
+                expires_at: validExpiresAt,
             })
-            .select()
+            .select('id')
             .single()
 
         if (error) {
-            console.error('Database Error:', error)
             return NextResponse.json({ error: error.message }, { status: 500 })
         }
 
@@ -49,11 +89,10 @@ export async function POST(request) {
         return NextResponse.json({
             success: true,
             shareUrl,
-            token
+            token,
         })
-
     } catch (err) {
-        console.error('Server Error:', err)
+        console.error('Share Create Error:', err)
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
     }
 }

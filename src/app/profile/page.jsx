@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Camera, ArrowLeft, Loader2, User, Mail, ShieldCheck, Key } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
+import { validateAvatarFile } from '@/utils/validation'
 
 export default function ProfilePage() {
     const [supabase] = useState(() => createClient())
@@ -18,6 +19,7 @@ export default function ProfilePage() {
     const [avatarUrl, setAvatarUrl] = useState(null)
     const [uploading, setUploading] = useState(false)
     const [updating, setUpdating] = useState(false)
+    const [resettingPassword, setResettingPassword] = useState(false)
     const fileInputRef = useRef(null)
 
     useEffect(() => {
@@ -29,7 +31,14 @@ export default function ProfilePage() {
             }
             setUser(user)
             setFullName(user.user_metadata?.full_name || '')
-            setAvatarUrl(user.user_metadata?.avatar_url || null)
+            if (user.user_metadata?.avatar_path) {
+                const { data: signed } = await supabase.storage
+                    .from('files')
+                    .createSignedUrl(user.user_metadata.avatar_path, 3600)
+                setAvatarUrl(signed?.signedUrl || null)
+            } else {
+                setAvatarUrl(user.user_metadata?.avatar_url || null)
+            }
             setLoading(false)
         }
         getUser()
@@ -55,39 +64,69 @@ export default function ProfilePage() {
     const handleAvatarUpload = async (e) => {
         if (!e.target.files || e.target.files.length === 0) return
 
-        setUploading(true)
         const file = e.target.files[0]
+        const validation = validateAvatarFile(file)
+        if (!validation.valid) {
+            addToast(validation.error, 'error')
+            return
+        }
+
+        setUploading(true)
+        const previousAvatar = avatarUrl
         const previewUrl = URL.createObjectURL(file)
         setAvatarUrl(previewUrl)
 
-        const fileExt = file.name.split('.').pop()
-        const fileName = `${user.id}-${Date.now()}.${fileExt}`
-        const filePath = `avatars/${fileName}`
+        const fileExt = file.name.split('.').pop()?.toLowerCase() || 'png'
+        const fileName = `avatar-${Date.now()}.${fileExt}`
+        const filePath = `${user.id}/avatars/${fileName}`
 
         const { error: uploadError } = await supabase.storage
             .from('files')
             .upload(filePath, file)
 
         if (uploadError) {
-            console.warn('Upload error fallback:', uploadError)
+            setAvatarUrl(previousAvatar)
+            addToast(`Failed to upload avatar: ${uploadError.message || 'Upload error'}`, 'error')
+            setUploading(false)
+            return
         }
 
-        const { data: { publicUrl } } = supabase.storage
+        const { data: signedData } = await supabase.storage
             .from('files')
-            .getPublicUrl(filePath)
-
-        const finalUrl = publicUrl || previewUrl
+            .createSignedUrl(filePath, 3600)
 
         const { error: updateError } = await supabase.auth.updateUser({
-            data: { avatar_url: finalUrl }
+            data: { avatar_path: filePath }
         })
 
         if (updateError) {
-            addToast('Failed to save avatar', 'error')
+            setAvatarUrl(previousAvatar)
+            addToast('Failed to save avatar metadata', 'error')
         } else {
+            if (signedData?.signedUrl) {
+                setAvatarUrl(signedData.signedUrl)
+            }
             addToast('Avatar updated successfully!', 'success')
         }
         setUploading(false)
+    }
+
+    const handlePasswordReset = async () => {
+        if (!user?.email) return
+        setResettingPassword(true)
+        const redirectTo =
+            typeof window !== 'undefined' ? `${window.location.origin}/auth/callback?next=/profile` : undefined
+
+        const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
+            redirectTo,
+        })
+
+        if (error) {
+            addToast(`Failed to send reset email: ${error.message}`, 'error')
+        } else {
+            addToast(`Password reset email sent to ${user.email}`, 'success')
+        }
+        setResettingPassword(false)
     }
 
     if (loading) {
@@ -196,16 +235,17 @@ export default function ProfilePage() {
                                 <Key className="w-5 h-5 text-orange-500" />
                                 <div>
                                     <p className="font-semibold text-slate-900 dark:text-slate-100">Password</p>
-                                    <p className="text-xs text-slate-400">Encrypted with bcrypt / Supabase Auth</p>
+                                    <p className="text-xs text-slate-400">Managed by Supabase Auth</p>
                                 </div>
                             </div>
                             <Button
                                 variant="outline"
                                 size="sm"
                                 className="rounded-xl border-slate-300 dark:border-slate-700"
-                                onClick={() => addToast('Password reset email sent to ' + user.email, 'info')}
+                                disabled={resettingPassword}
+                                onClick={handlePasswordReset}
                             >
-                                Reset Password
+                                {resettingPassword ? 'Sending...' : 'Reset Password'}
                             </Button>
                         </div>
                     </div>
