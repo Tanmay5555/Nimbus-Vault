@@ -2,8 +2,8 @@
 
 import React from 'react'
 import { 
-  X, HardDrive, PieChart, Sparkles, Trash2Icon, FileText, Image as ImageIcon, 
-  Video, Music, Code2, AlertTriangle, CheckCircle2, RefreshCw, Layers
+  X, HardDrive, Trash2Icon, FileText, Image as ImageIcon, 
+  Video, Music, AlertTriangle, CheckCircle2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
@@ -19,7 +19,8 @@ export function StorageAnalyticsModal({
 
   if (!isOpen) return null
 
-  const totalSize = files.reduce((acc, file) => acc + (file.metadata?.size || 0), 0)
+  const getSize = (f) => f.size_bytes ?? f.metadata?.size ?? 0
+  const totalSize = files.reduce((acc, file) => acc + getSize(file), 0)
   const totalSizeGB = totalSize / (1024 * 1024 * 1024)
   const limitGB = 10
   const usagePercentage = Math.min((totalSizeGB / limitGB) * 100, 100)
@@ -29,13 +30,13 @@ export function StorageAnalyticsModal({
   const vidsFiles = files.filter(f => ['mp4', 'mov', 'avi', 'mkv'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
   const audioFiles = files.filter(f => ['mp3', 'wav', 'flac'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
 
-  const docsSize = docsFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
-  const imgsSize = imgsFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
-  const vidsSize = vidsFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
-  const audioSize = audioFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
+  const docsSize = docsFiles.reduce((acc, f) => acc + getSize(f), 0)
+  const imgsSize = imgsFiles.reduce((acc, f) => acc + getSize(f), 0)
+  const vidsSize = vidsFiles.reduce((acc, f) => acc + getSize(f), 0)
+  const audioSize = audioFiles.reduce((acc, f) => acc + getSize(f), 0)
   const otherSize = Math.max(0, totalSize - (docsSize + imgsSize + vidsSize + audioSize))
 
-  const largeFiles = files.filter(f => (f.metadata?.size || 0) > 10 * 1024 * 1024)
+  const largeFiles = files.filter(f => getSize(f) > 10 * 1024 * 1024)
 
   const formatFileSize = (bytes) => {
     if (!bytes || bytes === 0) return '0 KB'

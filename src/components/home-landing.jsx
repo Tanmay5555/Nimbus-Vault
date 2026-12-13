@@ -1,22 +1,20 @@
 'use client'
 
-import React, { useState } from 'react'
+import React from 'react'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
 import { TimeGradientBadge } from '@/components/time-gradient-selector'
 import { 
   Cloud, Shield, Sparkles, Rocket, ArrowRight, HardDrive, Share2, 
-  Lock, Zap, FileText, CheckCircle2, Eye, Sun, Sunrise, Sunset, Moon, 
-  FolderPlus, Layers, Search, Bot, Clock, Star, Play
+  Lock, Zap, FileText, CheckCircle2, Sun, Sunrise, Sunset, Moon, 
+  Layers, Bot, Clock, Star
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import Link from 'next/link'
 import { useTheme } from 'next-themes'
 
 export function HomeLanding({ onLaunchDashboard, user }) {
-  const { timePeriod, manualMode, setManualMode, timeTheme, timePeriods, timeString, dateString } = useTimeGradient()
+  const { timePeriod, setManualMode, timeTheme, timeString } = useTimeGradient()
   const { theme, setTheme } = useTheme()
-  const [activeTab, setActiveTab] = useState('all')
 
   const features = [
     {
@@ -129,7 +127,7 @@ export function HomeLanding({ onLaunchDashboard, user }) {
             <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition-colors">Features</a>
             <a href="#atmosphere" className="hover:text-slate-900 dark:hover:text-white transition-colors">Time Atmosphere</a>
             <a href="#security" className="hover:text-slate-900 dark:hover:text-white transition-colors">Security</a>
-            <a href="#pricing" className="hover:text-slate-900 dark:hover:text-white transition-colors">Pricing</a>
+            <a href="#quota" className="hover:text-slate-900 dark:hover:text-white transition-colors">Storage</a>
           </div>
 
           <div className="flex items-center gap-3">
@@ -439,74 +437,32 @@ export function HomeLanding({ onLaunchDashboard, user }) {
         </div>
       </section>
 
-      {/* Pricing Section */}
-      <section id="pricing" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-200/60 dark:border-slate-800/60">
-        <div className="text-center max-w-3xl mx-auto mb-16">
+      {/* Storage Quota Section */}
+      <section id="quota" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-200/60 dark:border-slate-800/60">
+        <div className="text-center max-w-3xl mx-auto mb-12">
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-4">
-            Simple, Transparent Storage Plans
+            Personal Cloud Vault — Free &amp; Private
           </h2>
           <p className="text-slate-600 dark:text-slate-400 text-base">
-            Start with 10 GB free cloud vault storage and upgrade whenever you need more space.
+            Every account includes 10 GB of private Supabase Storage protected by row-level security policies.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* Free Tier */}
-          <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Free Starter</div>
-              <div className="text-4xl font-extrabold mb-4">$0 <span className="text-base font-normal text-slate-400">/ forever</span></div>
-              <p className="text-xs text-slate-500 mb-6">Perfect for personal file backups and document organization.</p>
-              <ul className="space-y-3 text-xs font-medium mb-8">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> 10 GB Encrypted Storage</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> AI Vault Assistant Access</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Time-Adaptive Gradients</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Basic Link Sharing</li>
-              </ul>
-            </div>
-            <Button onClick={onLaunchDashboard} className="w-full rounded-xl font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">
-              Get Started Free
-            </Button>
+        <div className="max-w-lg mx-auto p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col justify-between">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-wider text-orange-500 mb-2">Included Vault</div>
+            <div className="text-4xl font-extrabold mb-4">10 GB <span className="text-base font-normal text-slate-400">/ per user</span></div>
+            <p className="text-xs text-slate-500 mb-6">Built for personal file backups, previews, and protected external sharing.</p>
+            <ul className="space-y-3 text-xs font-medium mb-8">
+              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Private User-Scoped Storage Bucket (RLS)</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Password &amp; Expiring Share Links</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> In-Browser File Previews &amp; Trash Restore</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Time-Adaptive Gradients &amp; AI Assistant</li>
+            </ul>
           </div>
-
-          {/* Pro Tier */}
-          <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border-2 border-amber-500 shadow-2xl flex flex-col justify-between relative overflow-hidden">
-            <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 font-extrabold text-[10px] uppercase px-3 py-1 rounded-bl-xl tracking-wider">
-              MOST POPULAR
-            </div>
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-500 mb-2">Vault Pro</div>
-              <div className="text-4xl font-extrabold mb-4">$9.99 <span className="text-base font-normal text-slate-400">/ month</span></div>
-              <p className="text-xs text-slate-500 mb-6">For power users requiring high storage capacity and priority speed.</p>
-              <ul className="space-y-3 text-xs font-medium mb-8">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> 500 GB Storage Bucket</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Password & Expiring Links</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Unlimited AI Summaries</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Priority Upload Speed</li>
-              </ul>
-            </div>
-            <Button onClick={onLaunchDashboard} className={`${timeTheme.buttonGradient} text-white font-bold w-full rounded-xl shadow-lg`}>
-              Start Pro Vault
-            </Button>
-          </div>
-
-          {/* Enterprise Tier */}
-          <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-purple-500 mb-2">Team Enterprise</div>
-              <div className="text-4xl font-extrabold mb-4">$29.99 <span className="text-base font-normal text-slate-400">/ month</span></div>
-              <p className="text-xs text-slate-500 mb-6">For teams requiring custom domains, audit logs, and shared vaults.</p>
-              <ul className="space-y-3 text-xs font-medium mb-8">
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> 2 TB Shared Vault Storage</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Multi-User Team Permissions</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Custom Subdomain & Branding</li>
-                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> 24/7 Priority Support</li>
-              </ul>
-            </div>
-            <Button onClick={onLaunchDashboard} variant="outline" className="w-full rounded-xl font-bold border-slate-300 dark:border-slate-700">
-              Contact Enterprise
-            </Button>
-          </div>
+          <Button onClick={onLaunchDashboard} className={`w-full rounded-xl font-bold text-white ${timeTheme.buttonGradient}`}>
+            Launch NimbusVault
+          </Button>
         </div>
       </section>
 

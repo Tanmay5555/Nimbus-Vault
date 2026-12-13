@@ -6,31 +6,32 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { 
     FileIcon, Trash2Icon, DownloadIcon, CloudUpload, Share2Icon, FolderIcon, ChevronRight, 
-    FolderPlus, Cloud, Star, Clock, User, Settings, HardDrive, Search, Bell, ChevronDown, 
-    CreditCard, Award, LogOut, Menu, X, RotateCcw, Eye, FileText, Image as ImageIcon, Video, Music,
-    Tag, CheckSquare, Square, Code2, Archive, FileSpreadsheet, BarChart3, Home, Activity, BarChart2
+    FolderPlus, Cloud, Star, Clock, User, Settings, HardDrive, Search, ChevronDown, 
+    LogOut, Menu, X, RotateCcw, Eye, FileText, Image as ImageIcon, Video, Music,
+    Tag, CheckSquare, Square, Code2, Archive, FileSpreadsheet, BarChart3, Home
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/utils/cn'
+import { sanitizeSegment, validateUploadFile } from '@/utils/validation'
 import { useToast } from '@/components/ui/toast'
 import { useTheme } from 'next-themes'
 import { Sun, Moon, LayoutGrid, List as ListIcon } from 'lucide-react'
 import { ShareDialog } from '@/components/share-dialog'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { HomeLanding } from '@/components/home-landing'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
 import { TimeGradientBadge } from '@/components/time-gradient-selector'
 import { FileInspector } from '@/components/file-inspector'
 import { CommandPalette } from '@/components/command-palette'
 import { StorageAnalyticsModal } from '@/components/storage-analytics'
-import { ActivityLogModal } from '@/components/activity-log-modal'
 
 export default function Dashboard() {
     const [supabase] = useState(() => createClient())
     const router = useRouter()
     const [files, setFiles] = useState([])
     const [folders, setFolders] = useState([])
+    const [vaultItemsByPath, setVaultItemsByPath] = useState({})
+    const [allVaultFiles, setAllVaultFiles] = useState([])
     const [uploading, setUploading] = useState(false)
     const [user, setUser] = useState(null)
     const [currentPath, setCurrentPath] = useState([])
@@ -43,80 +44,124 @@ export default function Dashboard() {
     const searchInputRef = useRef(null)
     const [viewMode, setViewMode] = useState('grid')
     const [selectedCategory, setSelectedCategory] = useState('all')
-    const [selectedFileForPreview, setSelectedFileForPreview] = useState(null)
+    const [filterLargeOnly, setFilterLargeOnly] = useState(false)
     const [selectedFiles, setSelectedFiles] = useState([])
     const [selectedTagFilter, setSelectedTagFilter] = useState('all')
     const [showDashboardStats, setShowDashboardStats] = useState(true)
     const [activeTagMenuFile, setActiveTagMenuFile] = useState(null)
-    const [fileTags, setFileTags] = useState(() => {
-        if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('fileTags')
-            return saved ? JSON.parse(saved) : {}
-        }
-        return {}
-    })
 
     const [inspectedFile, setInspectedFile] = useState(null)
+    const [inspectedSignedUrl, setInspectedSignedUrl] = useState(null)
+    const [previewLoading, setPreviewLoading] = useState(false)
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
     const [analyticsOpen, setAnalyticsOpen] = useState(false)
-    const [activityLogOpen, setActivityLogOpen] = useState(false)
     
     const { addToast } = useToast()
     const { theme, setTheme } = useTheme()
     const { timeTheme } = useTimeGradient()
 
-    // Storage Usage
-    const totalSize = files.reduce((acc, file) => acc + (file.metadata?.size || 0), 0)
+    const [view, setView] = useState('home')
+
+    const getObjectPath = useCallback((fileName, targetUserId = user?.id) => {
+        if (!targetUserId) return fileName
+        if (view === 'trash') return `${targetUserId}/.trash/${fileName}`
+        const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
+        return `${targetUserId}/${pathString}${fileName}`
+    }, [user, view, currentPath])
+
+    const analyticsSource = allVaultFiles.length > 0 ? allVaultFiles : files
+    const getItemSize = (item) => item.size_bytes ?? item.metadata?.size ?? 0
+
+    // Whole-vault Storage Usage
+    const totalSize = analyticsSource.reduce((acc, file) => acc + getItemSize(file), 0)
     const totalSizeGB = totalSize / (1024 * 1024 * 1024)
     const limitGB = 10
     const usagePercentage = Math.min((totalSizeGB / limitGB) * 100, 100)
 
     // Category sizes and counts
-    const docsFiles = files.filter(f => ['pdf', 'doc', 'docx', 'txt', 'csv', 'xlsx'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
-    const imgsFiles = files.filter(f => ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
-    const vidsFiles = files.filter(f => ['mp4', 'mov', 'avi', 'mkv'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
-    const audioFiles = files.filter(f => ['mp3', 'wav', 'flac'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
+    const docsFiles = analyticsSource.filter(f => ['pdf', 'doc', 'docx', 'txt', 'csv', 'xlsx'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
+    const imgsFiles = analyticsSource.filter(f => ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
+    const vidsFiles = analyticsSource.filter(f => ['mp4', 'mov', 'avi', 'mkv'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
+    const audioFiles = analyticsSource.filter(f => ['mp3', 'wav', 'flac'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
 
-    const docsSize = docsFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
-    const imgsSize = imgsFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
-    const vidsSize = vidsFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
-    const audioSize = audioFiles.reduce((acc, f) => acc + (f.metadata?.size || 0), 0)
+    const docsSize = docsFiles.reduce((acc, f) => acc + getItemSize(f), 0)
+    const imgsSize = imgsFiles.reduce((acc, f) => acc + getItemSize(f), 0)
+    const vidsSize = vidsFiles.reduce((acc, f) => acc + getItemSize(f), 0)
+    const audioSize = audioFiles.reduce((acc, f) => acc + getItemSize(f), 0)
 
-    const [view, setView] = useState('home')
-    const [starred, setStarred] = useState(() => {
-        if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('starredFiles')
-            return saved ? JSON.parse(saved) : []
-        }
-        return []
-    })
+    const syncVaultMetadata = useCallback(async (userId) => {
+        const { data, error } = await supabase
+            .from('vault_items')
+            .select('*')
+            .eq('user_id', userId)
 
-    const handleSetTag = (fileName, tagColor) => {
-        const updated = { ...fileTags, [fileName]: fileTags[fileName] === tagColor ? null : tagColor }
-        setFileTags(updated)
-        localStorage.setItem('fileTags', JSON.stringify(updated))
-        addToast(updated[fileName] ? `Tagged ${fileName} as ${tagColor}` : `Removed tag from ${fileName}`, 'info')
-    }
+        if (error || !Array.isArray(data)) return { byPath: {}, active: [] }
 
-    // Keyboard shortcut to search
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-                e.preventDefault()
-                searchInputRef.current?.focus()
+        const byPath = {}
+        const active = []
+        for (const item of data) {
+            byPath[item.path] = item
+            if (!item.is_trashed && !item.is_folder) {
+                active.push(item)
             }
         }
-        window.addEventListener('keydown', handleKeyDown)
-        return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [])
+        setVaultItemsByPath(byPath)
+        setAllVaultFiles(active)
+        return { byPath, active }
+    }, [supabase])
 
-    const toggleStar = (fileName) => {
-        const newStarred = starred.includes(fileName)
-            ? starred.filter(name => name !== fileName)
-            : [...starred, fileName]
-        setStarred(newStarred)
-        localStorage.setItem('starredFiles', JSON.stringify(newStarred))
-        addToast(starred.includes(fileName) ? `Unstarred ${fileName}` : `Starred ${fileName}`, 'info')
+    const upsertVaultItem = async (fileName, patch, targetUserId = user?.id) => {
+        if (!targetUserId) return false
+        const fullPath = getObjectPath(fileName, targetUserId)
+        const existing = vaultItemsByPath[fullPath] || {}
+        const matchingFile = files.find((f) => f.name === fileName)
+
+        const payload = {
+            user_id: targetUserId,
+            path: fullPath,
+            name: fileName,
+            is_folder: false,
+            is_trashed: view === 'trash',
+            size_bytes: existing.size_bytes ?? matchingFile?.metadata?.size ?? 0,
+            mime_type: existing.mime_type ?? matchingFile?.metadata?.mimetype ?? null,
+            is_starred: existing.is_starred ?? false,
+            tag: existing.tag ?? null,
+            ...patch,
+        }
+
+        const { data, error } = await supabase
+            .from('vault_items')
+            .upsert(payload, { onConflict: 'user_id,path' })
+            .select()
+            .single()
+
+        if (error) {
+            addToast(`Metadata sync error: ${error.message}`, 'error')
+            return false
+        }
+
+        setVaultItemsByPath((prev) => ({ ...prev, [data.path]: data }))
+        return true
+    }
+
+    const handleSetTag = async (fileName, tagLabel) => {
+        const fullPath = getObjectPath(fileName)
+        const currentTag = vaultItemsByPath[fullPath]?.tag || null
+        const nextTag = currentTag === tagLabel ? null : tagLabel
+        const ok = await upsertVaultItem(fileName, { tag: nextTag })
+        if (ok) {
+            addToast(nextTag ? `Tagged ${fileName} as ${nextTag}` : `Removed tag from ${fileName}`, 'info')
+        }
+    }
+
+    const toggleStar = async (fileName) => {
+        const fullPath = getObjectPath(fileName)
+        const currentlyStarred = Boolean(vaultItemsByPath[fullPath]?.is_starred)
+        const nextStarred = !currentlyStarred
+        const ok = await upsertVaultItem(fileName, { is_starred: nextStarred })
+        if (ok) {
+            addToast(nextStarred ? `Starred ${fileName}` : `Unstarred ${fileName}`, 'info')
+        }
     }
 
     const fetchFiles = useCallback(async (userId, path) => {
@@ -126,36 +171,37 @@ export default function Dashboard() {
             pathString = `${userId}/.trash/`
         }
 
-        const { data, error } = await supabase
-            .storage
-            .from('files')
-            .list(pathString, {
-                limit: 100,
+        const [{ data, error }, metadataResult] = await Promise.all([
+            supabase.storage.from('files').list(pathString, {
+                limit: 1000,
                 offset: 0,
                 sortBy: {
                     column: view === 'recent' ? 'created_at' : 'name',
                     order: view === 'recent' ? 'desc' : 'asc'
                 },
-            })
+            }),
+            syncVaultMetadata(userId),
+        ])
 
         if (error) {
-            console.error(error)
+            addToast(`Failed to load files: ${error.message}`, 'error')
             return
         }
 
         if (data) {
-            let foldersList = data.filter(item => !item.metadata)
+            let foldersList = data.filter(item => !item.metadata && item.name !== '.trash' && item.name !== 'avatars')
             let filesList = data.filter(item => item.metadata && item.name !== '.emptyFolderPlaceholder')
 
             if (view === 'starred') {
-                filesList = filesList.filter(f => starred.includes(f.name))
-                foldersList = foldersList.filter(f => starred.includes(f.name))
+                const byPath = metadataResult.byPath
+                filesList = filesList.filter(f => Boolean(byPath[`${pathString}${f.name}`]?.is_starred))
+                foldersList = []
             }
 
             setFolders(foldersList)
             setFiles(filesList)
         }
-    }, [supabase, view, starred])
+    }, [supabase, view, syncVaultMetadata, addToast])
 
     useEffect(() => {
         const getUser = async () => {
@@ -169,60 +215,262 @@ export default function Dashboard() {
     }, [supabase, currentPath, fetchFiles])
 
     const handleDelete = async (fileName) => {
+        if (!user?.id) return
         if (view === 'trash') {
+            const trashPath = `${user.id}/.trash/${fileName}`
             const { error } = await supabase.storage
                 .from('files')
-                .remove([`${user.id}/.trash/${fileName}`])
-            if (!error) {
-                addToast(`Permanently deleted ${fileName}`, 'info')
-                fetchFiles(user.id, [])
+                .remove([trashPath])
+            if (error) {
+                addToast(`Failed to permanently delete ${fileName}`, 'error')
+                return
             }
+            await supabase
+                .from('vault_items')
+                .delete()
+                .eq('user_id', user.id)
+                .eq('path', trashPath)
+            if (inspectedFile?.name === fileName) setInspectedFile(null)
+            addToast(`Permanently deleted ${fileName}`, 'info')
+            fetchFiles(user.id, [])
         } else {
             const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
+            const originalPath = `${user.id}/${pathString}${fileName}`
+            const trashFileName = `${Date.now()}-${fileName}`
+            const trashPath = `${user.id}/.trash/${trashFileName}`
+
             const { error } = await supabase.storage
                 .from('files')
-                .move(`${user.id}/${pathString}${fileName}`, `${user.id}/.trash/${fileName}`)
+                .move(originalPath, trashPath)
 
-            if (!error) {
-                addToast(`Moved ${fileName} to Trash`, 'info')
-                fetchFiles(user.id, currentPath)
-            } else {
-                console.error("Error moving to trash:", error)
+            if (error) {
+                addToast(`Error moving ${fileName} to Trash`, 'error')
+                return
             }
+
+            const existing = vaultItemsByPath[originalPath]
+            if (existing) {
+                await supabase
+                    .from('vault_items')
+                    .update({
+                        path: trashPath,
+                        name: trashFileName,
+                        original_path: originalPath,
+                        is_trashed: true,
+                        trashed_at: new Date().toISOString(),
+                    })
+                    .eq('id', existing.id)
+            } else {
+                const matchingFile = files.find((f) => f.name === fileName)
+                await supabase.from('vault_items').upsert({
+                    user_id: user.id,
+                    path: trashPath,
+                    name: trashFileName,
+                    original_path: originalPath,
+                    is_trashed: true,
+                    trashed_at: new Date().toISOString(),
+                    size_bytes: matchingFile?.metadata?.size ?? 0,
+                    mime_type: matchingFile?.metadata?.mimetype ?? null,
+                }, { onConflict: 'user_id,path' })
+            }
+
+            if (inspectedFile?.name === fileName) setInspectedFile(null)
+            addToast(`Moved ${fileName} to Trash`, 'info')
+            fetchFiles(user.id, currentPath)
         }
     }
 
     const handleRestore = async (fileName) => {
+        if (!user?.id) return
+        const trashPath = `${user.id}/.trash/${fileName}`
+        const meta = vaultItemsByPath[trashPath]
+        const fallbackName = fileName.replace(/^\d+-/, '')
+        const restorePath = meta?.original_path || `${user.id}/${fallbackName}`
+
         const { error } = await supabase.storage
             .from('files')
-            .move(`${user.id}/.trash/${fileName}`, `${user.id}/${fileName}`)
+            .move(trashPath, restorePath)
 
-        if (!error) {
-            addToast(`Restored ${fileName}`, 'success')
-            fetchFiles(user.id, [])
-        } else {
+        if (error) {
             addToast(`Failed to restore ${fileName}`, 'error')
+            return
         }
+
+        if (meta) {
+            await supabase
+                .from('vault_items')
+                .update({
+                    path: restorePath,
+                    name: restorePath.split('/').pop(),
+                    original_path: null,
+                    is_trashed: false,
+                    trashed_at: null,
+                })
+                .eq('id', meta.id)
+        }
+
+        addToast(`Restored ${restorePath.split('/').pop()}`, 'success')
+        fetchFiles(user.id, [])
+    }
+
+    const handleEmptyTrash = async () => {
+        if (!user?.id) return
+        const { data: trashItems, error: listErr } = await supabase.storage
+            .from('files')
+            .list(`${user.id}/.trash/`, { limit: 1000 })
+
+        if (listErr) {
+            addToast('Failed to inspect Trash', 'error')
+            return
+        }
+
+        const paths = (trashItems || [])
+            .filter((item) => item.metadata)
+            .map((item) => `${user.id}/.trash/${item.name}`)
+
+        if (paths.length === 0) {
+            addToast('Trash is already empty', 'info')
+            return
+        }
+
+        const { error: removeErr } = await supabase.storage.from('files').remove(paths)
+        if (removeErr) {
+            addToast(`Failed to empty Trash: ${removeErr.message}`, 'error')
+            return
+        }
+
+        await supabase
+            .from('vault_items')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('is_trashed', true)
+
+        addToast(`Permanently purged ${paths.length} file(s) from Trash`, 'success')
+        setAnalyticsOpen(false)
+        fetchFiles(user.id, currentPath)
+    }
+
+    const collectFolderPaths = async (prefix) => {
+        const { data, error } = await supabase.storage.from('files').list(prefix, { limit: 1000 })
+        if (error || !data) return []
+        const paths = []
+        for (const item of data) {
+            const itemPath = `${prefix}${item.name}`
+            if (item.metadata) {
+                paths.push(itemPath)
+            } else {
+                const nested = await collectFolderPaths(`${itemPath}/`)
+                paths.push(...nested)
+            }
+        }
+        return paths
+    }
+
+    const handleDeleteFolder = async (folderName) => {
+        if (!user?.id) return
+        const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
+        const folderPrefix = `${user.id}/${pathString}${folderName}/`
+        const objectPaths = await collectFolderPaths(folderPrefix)
+
+        if (objectPaths.length > 0) {
+            const { error } = await supabase.storage.from('files').remove(objectPaths)
+            if (error) {
+                addToast(`Failed to delete folder ${folderName}`, 'error')
+                return
+            }
+        }
+
+        await supabase
+            .from('vault_items')
+            .delete()
+            .eq('user_id', user.id)
+            .like('path', `${folderPrefix}%`)
+
+        addToast(`Deleted folder ${folderName}`, 'info')
+        fetchFiles(user.id, currentPath)
+    }
+
+    const handleRenameFile = async (oldName, newName) => {
+        if (!user?.id) return false
+        const check = sanitizeSegment(newName)
+        if (!check.valid) {
+            addToast(check.error, 'error')
+            return false
+        }
+
+        const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
+        const oldPath = `${user.id}/${pathString}${oldName}`
+        const newPath = `${user.id}/${pathString}${check.value}`
+
+        const { error } = await supabase.storage.from('files').move(oldPath, newPath)
+        if (error) {
+            addToast(`Failed to rename ${oldName}: ${error.message}`, 'error')
+            return false
+        }
+
+        const existing = vaultItemsByPath[oldPath]
+        if (existing) {
+            await supabase
+                .from('vault_items')
+                .update({ path: newPath, name: check.value })
+                .eq('id', existing.id)
+        }
+
+        if (inspectedFile?.name === oldName) {
+            setInspectedFile((prev) => (prev ? { ...prev, name: check.value } : null))
+        }
+        addToast(`Renamed ${oldName} to ${check.value}`, 'success')
+        fetchFiles(user.id, currentPath)
+        return true
+    }
+
+    const openFileInspector = async (file) => {
+        setInspectedFile(file)
+        setInspectedSignedUrl(null)
+        if (!user?.id || !file?.name) return
+
+        setPreviewLoading(true)
+        const fullPath = getObjectPath(file.name)
+        const { data } = await supabase.storage
+            .from('files')
+            .createSignedUrl(fullPath, 300)
+        setInspectedSignedUrl(data?.signedUrl || null)
+        setPreviewLoading(false)
     }
 
     const [isDragging, setIsDragging] = useState(false)
 
     const processUpload = async (file, relativePath = '') => {
-        setUploading(true)
+        const validation = validateUploadFile(file)
+        if (!validation.valid) {
+            addToast(validation.error, 'error')
+            return false
+        }
+
         const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
-        const filePath = `${user.id}/${pathString}${relativePath}${file.name}`
+        const filePath = `${user.id}/${pathString}${relativePath}${validation.fileName}`
 
         const { error: uploadError } = await supabase.storage
             .from('files')
             .upload(filePath, file)
 
         if (uploadError) {
-            console.log("Upload error:", uploadError)
-            addToast(`Error uploading ${file.name}`, 'error')
-        } else {
-            addToast(`Uploaded ${file.name}`, 'success')
+            addToast(`Error uploading ${validation.fileName}: ${uploadError.message || 'Upload failed'}`, 'error')
+            return false
         }
-        setUploading(false)
+
+        await supabase.from('vault_items').upsert({
+            user_id: user.id,
+            path: filePath,
+            name: validation.fileName,
+            is_folder: false,
+            is_trashed: false,
+            size_bytes: file.size || 0,
+            mime_type: file.type || null,
+        }, { onConflict: 'user_id,path' })
+
+        addToast(`Uploaded ${validation.fileName}`, 'success')
+        return true
     }
 
     const handleUpload = async (e) => {
@@ -236,6 +484,18 @@ export default function Dashboard() {
         if (fileInputRef.current) fileInputRef.current.value = ''
     }
 
+    const readAllDirectoryEntries = async (dirReader) => {
+        const entries = []
+        while (true) {
+            const batch = await new Promise((resolve, reject) => {
+                dirReader.readEntries(resolve, reject)
+            })
+            if (!batch || batch.length === 0) break
+            entries.push(...batch)
+        }
+        return entries
+    }
+
     const scanEntries = async (entry) => {
         if (entry.isFile) {
             return new Promise((resolve) => {
@@ -244,17 +504,18 @@ export default function Dashboard() {
                 })
             })
         } else if (entry.isDirectory) {
+            const folderCheck = sanitizeSegment(entry.name)
+            if (!folderCheck.valid) return []
+
             const dirReader = entry.createReader()
-            const entries = await new Promise((resolve, reject) => {
-                dirReader.readEntries(resolve, reject)
-            })
+            const entries = await readAllDirectoryEntries(dirReader)
 
             const results = []
             for (const childEntry of entries) {
                 const childFiles = await scanEntries(childEntry)
                 const processed = childFiles.map(item => ({
                     file: item.file,
-                    path: entry.name + '/' + item.path
+                    path: folderCheck.value + '/' + item.path
                 }))
                 results.push(...processed)
             }
@@ -300,21 +561,31 @@ export default function Dashboard() {
 
         addToast(`Uploading ${queue.length} files...`, 'info')
 
+        let successCount = 0
         for (const item of queue) {
-            await processUpload(item.file, item.path)
+            const ok = await processUpload(item.file, item.path)
+            if (ok) successCount += 1
         }
 
         setUploading(false)
         fetchFiles(user.id, currentPath)
-        addToast('All files uploaded successfully!', 'success')
+        if (successCount === queue.length && queue.length > 0) {
+            addToast('All files uploaded successfully!', 'success')
+        } else if (successCount > 0) {
+            addToast(`Uploaded ${successCount} of ${queue.length} files.`, 'info')
+        }
     }
 
     const handleCreateFolder = async (e) => {
         e.preventDefault()
-        if (!newFolderName.trim()) return
+        const folderCheck = sanitizeSegment(newFolderName)
+        if (!folderCheck.valid) {
+            addToast(folderCheck.error, 'error')
+            return
+        }
 
         const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
-        const filePath = `${user.id}/${pathString}${newFolderName}/.emptyFolderPlaceholder`
+        const filePath = `${user.id}/${pathString}${folderCheck.value}/.emptyFolderPlaceholder`
         const dummyFile = new File([""], ".emptyFolderPlaceholder")
 
         const { error } = await supabase.storage
@@ -358,8 +629,9 @@ export default function Dashboard() {
     const [fileToShare, setFileToShare] = useState(null)
 
     const handleShare = (fileName) => {
+        if (!user?.id) return
         const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
-        setFileToShare(`${pathString}${fileName}`)
+        setFileToShare(`${user.id}/${pathString}${fileName}`)
         setShareDialogOpen(true)
     }
 
@@ -400,11 +672,11 @@ export default function Dashboard() {
         setSelectedFiles([])
     }
 
-    const handleBatchStar = () => {
+    const handleBatchStar = async () => {
         if (selectedFiles.length === 0) return
-        const newStarred = Array.from(new Set([...starred, ...selectedFiles]))
-        setStarred(newStarred)
-        localStorage.setItem('starredFiles', JSON.stringify(newStarred))
+        for (const fileName of selectedFiles) {
+            await upsertVaultItem(fileName, { is_starred: true })
+        }
         addToast(`Starred ${selectedFiles.length} files`, 'success')
         setSelectedFiles([])
     }
@@ -514,7 +786,10 @@ export default function Dashboard() {
         })
     }
     if (selectedTagFilter !== 'all') {
-        filteredFiles = filteredFiles.filter(file => fileTags[file.name] === selectedTagFilter)
+        filteredFiles = filteredFiles.filter(file => vaultItemsByPath[getObjectPath(file.name)]?.tag === selectedTagFilter)
+    }
+    if (filterLargeOnly) {
+        filteredFiles = filteredFiles.filter(file => (file.metadata?.size || 0) > 10 * 1024 * 1024)
     }
 
     const filteredFolders = folders.filter(folder => folder.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -616,14 +891,6 @@ export default function Dashboard() {
                     </Button>
                     <Button
                         variant="ghost"
-                        className={cn("w-full justify-start gap-3 font-semibold rounded-xl h-11", view === 'shared' ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800")}
-                        onClick={() => { setView('shared'); setCurrentPath([]); setIsMobileSidebarOpen(false); }}
-                    >
-                        <User className="w-5 h-5 text-blue-500" />
-                        Shared with Me
-                    </Button>
-                    <Button
-                        variant="ghost"
                         className={cn("w-full justify-start gap-3 font-semibold rounded-xl h-11", view === 'starred' ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800")}
                         onClick={() => { setView('starred'); setCurrentPath([]); setIsMobileSidebarOpen(false); }}
                     >
@@ -680,10 +947,10 @@ export default function Dashboard() {
                     <Button
                         variant="outline"
                         className="w-full justify-start gap-2.5 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
-                        onClick={() => router.push('/billing')}
+                        onClick={(e) => { e.stopPropagation(); router.push('/profile'); }}
                     >
                         <Settings className="w-4 h-4 text-slate-400" />
-                        Billing & Preferences
+                        Profile &amp; Security
                     </Button>
                 </div>
             </aside>
@@ -758,23 +1025,6 @@ export default function Dashboard() {
                             {theme === 'dark' ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-600" />}
                         </Button>
 
-                        {/* Activity Log Feed Button */}
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="rounded-xl text-slate-600 dark:text-slate-300 relative hover:bg-slate-100 dark:hover:bg-slate-800"
-                            onClick={() => setActivityLogOpen(true)}
-                            title="Platform Activity Log Feed"
-                        >
-                            <Activity className="w-5 h-5 text-indigo-500" />
-                            <span className="absolute top-2 right-2 w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
-                        </Button>
-
-                        <Button variant="ghost" size="icon" className="rounded-xl text-slate-600 dark:text-slate-300 relative hover:bg-slate-100 dark:hover:bg-slate-800">
-                            <Bell className="w-5 h-5" />
-                            <span className="absolute top-2 right-2 w-2 h-2 bg-orange-500 rounded-full"></span>
-                        </Button>
-
                         {/* User Profile Dropdown */}
                         <div className="relative">
                             <button
@@ -808,22 +1058,6 @@ export default function Dashboard() {
                                         >
                                             <User className="w-4 h-4" />
                                             Profile Settings
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            className="w-full justify-start gap-2.5 h-9 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/40 rounded-xl"
-                                            onClick={() => { setIsProfileOpen(false); router.push('/billing'); }}
-                                        >
-                                            <CreditCard className="w-4 h-4" />
-                                            Billing & Payments
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            className="w-full justify-start gap-2.5 h-9 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/40 rounded-xl"
-                                            onClick={() => { setIsProfileOpen(false); router.push('/subscription'); }}
-                                        >
-                                            <Award className="w-4 h-4" />
-                                            Upgrade Storage
                                         </Button>
                                     </div>
 
@@ -880,8 +1114,7 @@ export default function Dashboard() {
                                     {view === 'files' ? 'Cloud Explorer' :
                                         view === 'recent' ? 'Recent Files' :
                                             view === 'starred' ? 'Starred Files' :
-                                                view === 'shared' ? 'Shared with Me' :
-                                                    view === 'trash' ? 'Trash' : 'Cloud Explorer'}
+                                                view === 'trash' ? 'Trash' : 'Cloud Explorer'}
                                     <span className="text-xs font-bold px-2.5 py-1 bg-orange-500/10 text-orange-600 dark:text-orange-400 rounded-full border border-orange-200 dark:border-orange-900/50">
                                         {filteredFiles.length} items
                                     </span>
@@ -890,13 +1123,33 @@ export default function Dashboard() {
                                     {view === 'files' ? 'Organize, tag, and inspect your secure vault storage' :
                                         view === 'recent' ? 'Your recently created and uploaded files' :
                                             view === 'starred' ? 'Your pinned favorite files' :
-                                                view === 'shared' ? 'Files shared with you by team members' :
-                                                    view === 'trash' ? 'Items in trash can be restored or permanently deleted' : ''}
+                                                view === 'trash' ? 'Items in trash can be restored or permanently deleted' : ''}
                                 </p>
                             </div>
 
                             {/* Actions Header */}
                             <div className="flex items-center gap-2">
+                                {view === 'trash' && filteredFiles.length > 0 && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handleEmptyTrash}
+                                        className="text-xs font-semibold text-rose-600 border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 gap-1.5 rounded-xl"
+                                    >
+                                        <Trash2Icon className="w-4 h-4" />
+                                        Empty Trash
+                                    </Button>
+                                )}
+                                {filterLargeOnly && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setFilterLargeOnly(false)}
+                                        className="text-xs font-semibold text-amber-600 border-amber-300 rounded-xl gap-1"
+                                    >
+                                        Large (&gt;10 MB) <X className="w-3.5 h-3.5" />
+                                    </Button>
+                                )}
                                 {view === 'files' && (
                                     <>
                                         <Button
@@ -1105,6 +1358,16 @@ export default function Dashboard() {
                                             <h3 className="font-bold text-slate-800 dark:text-slate-200 truncate text-sm">{folder.name}</h3>
                                             <p className="text-xs text-slate-400">Directory</p>
                                         </div>
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation()
+                                                handleDeleteFolder(folder.name)
+                                            }}
+                                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-0 group-hover:opacity-100 transition-opacity"
+                                            title="Delete folder and its contents"
+                                        >
+                                            <Trash2Icon className="w-4 h-4" />
+                                        </button>
                                     </div>
                                 ))}
                             </div>
@@ -1136,9 +1399,11 @@ export default function Dashboard() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                                 {filteredFiles.map((file, index) => {
                                     const style = getFileIconAndColor(file.name)
-                                    const isStarred = starred.includes(file.name)
+                                    const fullPath = getObjectPath(file.name)
+                                    const meta = vaultItemsByPath[fullPath]
+                                    const isStarred = Boolean(meta?.is_starred)
                                     const isSelected = selectedFiles.includes(file.name)
-                                    const fileTag = fileTags[file.name]
+                                    const fileTag = meta?.tag || null
                                     const isTagMenuOpen = activeTagMenuFile === file.name
 
                                     return (
@@ -1188,8 +1453,8 @@ export default function Dashboard() {
                                                             variant="ghost" 
                                                             size="icon" 
                                                             className="h-7 w-7 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 rounded-lg" 
-                                                            title="Inspect Properties" 
-                                                            onClick={() => setInspectedFile(file)}
+                                                            title="Inspect & Preview" 
+                                                            onClick={() => openFileInspector(file)}
                                                         >
                                                             <Eye className="w-3.5 h-3.5" />
                                                         </Button>
@@ -1198,7 +1463,7 @@ export default function Dashboard() {
 
                                                 {/* Hero Icon Preview Box (Spacious) */}
                                                 <div 
-                                                    onClick={() => setInspectedFile(file)}
+                                                    onClick={() => openFileInspector(file)}
                                                     className="h-28 flex items-center justify-center bg-slate-50 dark:bg-slate-800/40 rounded-2xl mb-4 cursor-pointer group-hover:scale-[1.02] transition-transform duration-300 border border-slate-100 dark:border-slate-800"
                                                 >
                                                     <div className="transform group-hover:scale-110 transition-transform duration-300">
@@ -1207,7 +1472,7 @@ export default function Dashboard() {
                                                 </div>
 
                                                 {/* File Title & Details */}
-                                                <div className="cursor-pointer mb-3" onClick={() => setSelectedFileForPreview(file)}>
+                                                <div className="cursor-pointer mb-3" onClick={() => openFileInspector(file)}>
                                                     <h3 className="font-bold text-slate-900 dark:text-slate-100 truncate text-sm mb-1" title={file.name}>
                                                         {file.name}
                                                     </h3>
@@ -1321,9 +1586,11 @@ export default function Dashboard() {
                                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                         {filteredFiles.map((file) => {
                                             const style = getFileIconAndColor(file.name)
-                                            const isStarred = starred.includes(file.name)
+                                            const fullPath = getObjectPath(file.name)
+                                            const meta = vaultItemsByPath[fullPath]
+                                            const isStarred = Boolean(meta?.is_starred)
                                             const isSelected = selectedFiles.includes(file.name)
-                                            const fileTag = fileTags[file.name]
+                                            const fileTag = meta?.tag || null
                                             return (
                                                 <tr key={file.id || file.name} className={cn("hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group", isSelected && "bg-orange-500/5 dark:bg-orange-500/10")}>
                                                     <td className="px-4 py-4 text-center">
@@ -1331,7 +1598,7 @@ export default function Dashboard() {
                                                             {isSelected ? <CheckSquare className="w-4 h-4 text-orange-500" /> : <Square className="w-4 h-4 opacity-30 group-hover:opacity-100" />}
                                                         </button>
                                                     </td>
-                                                    <td className="px-6 py-4 cursor-pointer" onClick={() => setSelectedFileForPreview(file)}>
+                                                    <td className="px-6 py-4 cursor-pointer" onClick={() => openFileInspector(file)}>
                                                         <div className="flex items-center gap-3">
                                                             {style.icon}
                                                             <div>
@@ -1366,7 +1633,7 @@ export default function Dashboard() {
                                                                     >
                                                                         <Star className={cn("w-4 h-4", isStarred && "fill-current")} />
                                                                     </Button>
-                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 rounded-lg" title="Preview" onClick={() => setSelectedFileForPreview(file)}>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 rounded-lg" title="Preview" onClick={() => openFileInspector(file)}>
                                                                         <Eye className="w-4 h-4" />
                                                                     </Button>
                                                                     <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 rounded-lg" title="Download" onClick={() => handleDownload(file.name)}>
@@ -1459,79 +1726,23 @@ export default function Dashboard() {
                 filePath={fileToShare}
             />
 
-            {/* File Preview Details Modal */}
-            <Dialog open={!!selectedFileForPreview} onOpenChange={() => setSelectedFileForPreview(null)}>
-                {selectedFileForPreview && (
-                    <DialogContent className="sm:max-w-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-3xl">
-                        <DialogHeader>
-                            <DialogTitle className="text-xl font-bold truncate pr-6">{selectedFileForPreview.name}</DialogTitle>
-                            <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-                                File Details & Direct Actions
-                            </DialogDescription>
-                        </DialogHeader>
-                        <div className="py-4 space-y-4">
-                            <div className="p-6 bg-slate-50 dark:bg-slate-800/50 rounded-2xl flex flex-col items-center text-center border border-slate-100 dark:border-slate-800">
-                                {getFileIconAndColor(selectedFileForPreview.name).icon}
-                                <h4 className="font-bold text-slate-900 dark:text-slate-100 mt-3 break-all text-sm">{selectedFileForPreview.name}</h4>
-                                <p className="text-xs text-slate-400 mt-1">{formatFileSize(selectedFileForPreview.metadata?.size)}</p>
-                            </div>
-
-                            <div className="space-y-2 text-xs">
-                                <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-                                    <span className="text-slate-500">File Format</span>
-                                    <span className="font-semibold uppercase text-slate-800 dark:text-slate-200">{selectedFileForPreview.name.split('.').pop() || 'File'}</span>
-                                </div>
-                                <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-                                    <span className="text-slate-500">Created Date</span>
-                                    <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedFileForPreview.created_at ? new Date(selectedFileForPreview.created_at).toLocaleString() : 'N/A'}</span>
-                                </div>
-                                <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-                                    <span className="text-slate-500">Tag</span>
-                                    <span className="font-semibold text-slate-800 dark:text-slate-200">{fileTags[selectedFileForPreview.name] || 'None'}</span>
-                                </div>
-                                <div className="flex justify-between py-2">
-                                    <span className="text-slate-500">Starred Status</span>
-                                    <span className="font-semibold text-slate-800 dark:text-slate-200">{starred.includes(selectedFileForPreview.name) ? 'Starred ★' : 'Normal'}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex justify-end gap-2 pt-2">
-                            <Button
-                                variant="outline"
-                                className="rounded-xl border-slate-200 dark:border-slate-700"
-                                onClick={() => {
-                                    handleShare(selectedFileForPreview.name)
-                                    setSelectedFileForPreview(null)
-                                }}
-                            >
-                                <Share2Icon className="w-4 h-4 mr-2" /> Share
-                            </Button>
-                            <Button
-                                className="bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl"
-                                onClick={() => {
-                                    handleDownload(selectedFileForPreview.name)
-                                    setSelectedFileForPreview(null)
-                                }}
-                            >
-                                <DownloadIcon className="w-4 h-4 mr-2" /> Download
-                            </Button>
-                        </div>
-                    </DialogContent>
-                )}
-            </Dialog>
-            {/* Figma-Style File Inspector Side Drawer */}
+            {/* File Inspector & Live Preview Side Drawer */}
             <FileInspector
+                key={inspectedFile?.name || 'none'}
                 file={inspectedFile}
-                onClose={() => setInspectedFile(null)}
+                signedUrl={inspectedSignedUrl}
+                previewLoading={previewLoading}
+                onClose={() => { setInspectedFile(null); setInspectedSignedUrl(null); }}
                 onDownload={handleDownload}
                 onShare={handleShare}
                 onDelete={handleDelete}
+                onRename={view !== 'trash' ? handleRenameFile : null}
                 onToggleStar={toggleStar}
-                isStarred={inspectedFile ? starred.includes(inspectedFile.name) : false}
-                currentTag={inspectedFile ? fileTags[inspectedFile.name] : null}
+                isStarred={inspectedFile ? Boolean(vaultItemsByPath[getObjectPath(inspectedFile.name)]?.is_starred) : false}
+                currentTag={inspectedFile ? (vaultItemsByPath[getObjectPath(inspectedFile.name)]?.tag || null) : null}
                 onSetTag={handleSetTag}
                 onOpenChatWithPrompt={(promptText) => {
-                    addToast(`AI Prompt: ${promptText}`, 'info')
+                    window.dispatchEvent(new CustomEvent('nimbus:open-chat', { detail: { prompt: promptText } }))
                 }}
             />
 
@@ -1539,9 +1750,11 @@ export default function Dashboard() {
             <CommandPalette
                 isOpen={commandPaletteOpen}
                 onClose={() => setCommandPaletteOpen(false)}
+                onToggle={() => setCommandPaletteOpen((prev) => !prev)}
                 files={files}
                 onSelectView={(v) => setView(v)}
-                onSelectFile={(f) => setInspectedFile(f)}
+                onSelectFile={(f) => openFileInspector(f)}
+                onOpenProfile={() => router.push('/profile')}
                 onUploadClick={() => fileInputRef.current?.click()}
                 onCreateFolderClick={() => setIsCreatingFolder(true)}
             />
@@ -1550,15 +1763,14 @@ export default function Dashboard() {
             <StorageAnalyticsModal
                 isOpen={analyticsOpen}
                 onClose={() => setAnalyticsOpen(false)}
-                files={files}
-                onEmptyTrash={() => { setView('trash'); addToast('Purging trash vault items...', 'info'); }}
-                onFilterLargeFiles={() => { setSelectedCategory('all'); setSearchQuery(''); addToast('Showing large files', 'info'); }}
-            />
-
-            {/* Activity Log Feed Modal */}
-            <ActivityLogModal
-                isOpen={activityLogOpen}
-                onClose={() => setActivityLogOpen(false)}
+                files={analyticsSource}
+                onEmptyTrash={handleEmptyTrash}
+                onFilterLargeFiles={() => {
+                    setSelectedCategory('all')
+                    setFilterLargeOnly(true)
+                    setAnalyticsOpen(false)
+                    addToast('Filtered to files larger than 10 MB', 'info')
+                }}
             />
         </div>
     )

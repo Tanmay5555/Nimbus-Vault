@@ -2,18 +2,20 @@
 
 import React, { useState, useEffect } from 'react'
 import { 
-  Search, FolderIcon, Star, Clock, Trash2Icon, User, Settings, 
+  Search, FolderIcon, Star, Clock, Trash2Icon, Settings, 
   CloudUpload, FolderPlus, Sun, Sunrise, Sunset, Moon, Sparkles, 
-  Command, Home, ArrowRight, FileIcon, X
+  Home, ArrowRight, FileIcon, X
 } from 'lucide-react'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
 
 export function CommandPalette({ 
   isOpen, 
   onClose, 
+  onToggle,
   files = [], 
   onSelectView, 
   onSelectFile, 
+  onOpenProfile,
   onUploadClick, 
   onCreateFolderClick 
 }) {
@@ -22,10 +24,10 @@ export function CommandPalette({
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (isOpen) onClose()
-        else onClose(false) // Toggle open
+        if (onToggle) onToggle()
+        else if (isOpen) onClose()
       }
       if (e.key === 'Escape' && isOpen) {
         onClose()
@@ -33,7 +35,7 @@ export function CommandPalette({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, onToggle])
 
   if (!isOpen) return null
 
@@ -45,7 +47,7 @@ export function CommandPalette({
     { label: 'Starred Favorites', icon: Star, action: () => { onSelectView('starred'); onClose(); }, category: 'Navigation' },
     { label: 'Recent Uploads', icon: Clock, action: () => { onSelectView('recent'); onClose(); }, category: 'Navigation' },
     { label: 'Trash Vault', icon: Trash2Icon, action: () => { onSelectView('trash'); onClose(); }, category: 'Navigation' },
-    { label: 'Billing & Account Settings', icon: Settings, action: () => { onSelectView('billing'); onClose(); }, category: 'Navigation' }
+    { label: 'Profile Settings', icon: Settings, action: () => { if (onOpenProfile) onOpenProfile(); onClose(); }, category: 'Navigation' }
   ].filter(c => c.label.toLowerCase().includes(query.toLowerCase()))
 
   const themeCommands = [
