@@ -3,7 +3,6 @@
 import React, { useState } from 'react'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
 import { Sun, Sunrise, Sunset, Moon, Clock, Sparkles, ChevronDown, Check } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 
 const ICON_MAP = {
   Sunrise: Sunrise,
@@ -14,7 +13,7 @@ const ICON_MAP = {
 }
 
 export function TimeGradientBadge({ compact = false }) {
-  const { timePeriod, manualMode, setManualMode, timeString, timeTheme, timePeriods, isAuto } = useTimeGradient()
+  const { manualMode, setManualMode, timeString, timeTheme, timePeriods, isAuto } = useTimeGradient()
   const [isOpen, setIsOpen] = useState(false)
 
   const IconComponent = ICON_MAP[timeTheme.iconName] || Clock

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
+import { formatFileSize, getFileCategory, STORAGE_QUOTA_BYTES } from '@/utils/format'
 
 export function StorageAnalyticsModal({ 
   isOpen, 
@@ -25,10 +26,10 @@ export function StorageAnalyticsModal({
   const limitGB = 10
   const usagePercentage = Math.min((totalSizeGB / limitGB) * 100, 100)
 
-  const docsFiles = files.filter(f => ['pdf', 'doc', 'docx', 'txt', 'csv', 'xlsx'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
-  const imgsFiles = files.filter(f => ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
-  const vidsFiles = files.filter(f => ['mp4', 'mov', 'avi', 'mkv'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
-  const audioFiles = files.filter(f => ['mp3', 'wav', 'flac'].includes(f.name.split('.').pop()?.toLowerCase() || ''))
+  const docsFiles = files.filter((f) => getFileCategory(f.name) === 'documents')
+  const imgsFiles = files.filter((f) => getFileCategory(f.name) === 'images')
+  const vidsFiles = files.filter((f) => getFileCategory(f.name) === 'videos')
+  const audioFiles = files.filter((f) => getFileCategory(f.name) === 'audio')
 
   const docsSize = docsFiles.reduce((acc, f) => acc + getSize(f), 0)
   const imgsSize = imgsFiles.reduce((acc, f) => acc + getSize(f), 0)
@@ -37,14 +38,6 @@ export function StorageAnalyticsModal({
   const otherSize = Math.max(0, totalSize - (docsSize + imgsSize + vidsSize + audioSize))
 
   const largeFiles = files.filter(f => getSize(f) > 10 * 1024 * 1024)
-
-  const formatFileSize = (bytes) => {
-    if (!bytes || bytes === 0) return '0 KB'
-    const k = 1024
-    const sizes = ['Bytes', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
-  }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in-up">
@@ -86,11 +79,11 @@ export function StorageAnalyticsModal({
 
           {/* Multi-colored storage bar */}
           <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-3 overflow-hidden flex transition-all duration-500">
-            <div className="bg-blue-500 h-full" style={{ width: `${(docsSize / (10 * 1024 * 1024 * 1024)) * 100}%` }} title={`Docs: ${formatFileSize(docsSize)}`} />
-            <div className="bg-emerald-500 h-full" style={{ width: `${(imgsSize / (10 * 1024 * 1024 * 1024)) * 100}%` }} title={`Images: ${formatFileSize(imgsSize)}`} />
-            <div className="bg-purple-500 h-full" style={{ width: `${(vidsSize / (10 * 1024 * 1024 * 1024)) * 100}%` }} title={`Videos: ${formatFileSize(vidsSize)}`} />
-            <div className="bg-amber-500 h-full" style={{ width: `${(audioSize / (10 * 1024 * 1024 * 1024)) * 100}%` }} title={`Audio: ${formatFileSize(audioSize)}`} />
-            <div className="bg-cyan-500 h-full" style={{ width: `${(otherSize / (10 * 1024 * 1024 * 1024)) * 100}%` }} title={`Other: ${formatFileSize(otherSize)}`} />
+            <div className="bg-blue-500 h-full" style={{ width: `${(docsSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Docs: ${formatFileSize(docsSize)}`} />
+            <div className="bg-emerald-500 h-full" style={{ width: `${(imgsSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Images: ${formatFileSize(imgsSize)}`} />
+            <div className="bg-purple-500 h-full" style={{ width: `${(vidsSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Videos: ${formatFileSize(vidsSize)}`} />
+            <div className="bg-amber-500 h-full" style={{ width: `${(audioSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Audio: ${formatFileSize(audioSize)}`} />
+            <div className="bg-cyan-500 h-full" style={{ width: `${(otherSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Other: ${formatFileSize(otherSize)}`} />
           </div>
         </div>
 

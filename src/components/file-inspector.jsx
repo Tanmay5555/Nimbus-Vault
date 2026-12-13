@@ -8,13 +8,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTimeGradient } from '@/components/providers/time-gradient-provider'
-
-const TAG_OPTIONS = [
-  { name: 'Important', class: 'bg-red-500' },
-  { name: 'Work', class: 'bg-blue-500' },
-  { name: 'Personal', class: 'bg-emerald-500' },
-  { name: 'Draft', class: 'bg-amber-500' }
-]
+import { formatFileSize, getFileCategory, getFileExtension, TAG_OPTIONS } from '@/utils/format'
 
 const TEXT_EXTENSIONS = new Set(['txt', 'md', 'json', 'csv', 'js', 'jsx', 'ts', 'tsx', 'py', 'html', 'css', 'yml', 'yaml'])
 
@@ -39,11 +33,12 @@ export function FileInspector({
   const [renameValue, setRenameValue] = useState(file?.name || '')
   const [textPreviewState, setTextPreviewState] = useState({ url: null, text: null })
 
-  const ext = file?.name?.split('.').pop()?.toLowerCase() || ''
-  const isImage = ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'].includes(ext)
+  const ext = getFileExtension(file?.name || '')
+  const category = getFileCategory(file?.name || '')
+  const isImage = category === 'images'
   const isPdf = ext === 'pdf'
-  const isVideo = ['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)
-  const isAudio = ['mp3', 'wav', 'flac', 'ogg'].includes(ext)
+  const isVideo = category === 'videos'
+  const isAudio = category === 'audio'
   const isText = TEXT_EXTENSIONS.has(ext)
 
   useEffect(() => {
@@ -66,14 +61,6 @@ export function FileInspector({
   const textPreview = textPreviewState.url === signedUrl ? textPreviewState.text : null
 
   if (!file) return null
-
-  const formatFileSize = (bytes) => {
-    if (!bytes || bytes === 0) return '0 KB'
-    const k = 1024
-    const sizes = ['Bytes', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
-  }
 
   const createdDate = file.created_at ? new Date(file.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Recently'
 
@@ -203,7 +190,7 @@ export function FileInspector({
                   <button
                     key={t.name}
                     onClick={() => onSetTag(file.name, t.name)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold text-white ${t.class} flex items-center gap-1 transition-transform hover:scale-105 shadow-xs ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold text-white ${t.dotClass} flex items-center gap-1 transition-transform hover:scale-105 shadow-xs ${
                       currentTag === t.name ? 'ring-2 ring-offset-2 ring-slate-400 dark:ring-slate-500' : 'opacity-75 hover:opacity-100'
                     }`}
                   >

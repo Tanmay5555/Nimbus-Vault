@@ -108,11 +108,16 @@ export function TimeGradientProvider({ children }) {
   const [now, setNow] = useState(null)
 
   useEffect(() => {
-    setNow(new Date())
+    const initTimer = setTimeout(() => {
+      setNow(new Date())
+    }, 0)
     const interval = setInterval(() => {
       setNow(new Date())
     }, 1000)
-    return () => clearInterval(interval)
+    return () => {
+      clearTimeout(initTimer)
+      clearInterval(interval)
+    }
   }, [])
 
   const currentHour = now ? now.getHours() : 22 // Default to night/evening if SSR
