@@ -5,6 +5,7 @@ import { ArrowRight, Check, Cloud, CloudUpload, HardDrive } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
 import { formatFileSize, STORAGE_QUOTA_BYTES } from '@/utils/format'
+import { MEMBERSHIP_PLANS } from '@/utils/plans'
 
 export function PlanBillingView({
     storageSummary,
@@ -15,46 +16,7 @@ export function PlanBillingView({
     const [billingCycle, setBillingCycle] = useState('yearly')
     const { totalSize, usagePercentage } = storageSummary
 
-    const plans = [
-        {
-            name: 'Free',
-            tagline: 'A little room for everyday life',
-            monthlyPrice: '$0',
-            yearlyPrice: '$0',
-            storage: '10 GB secure storage',
-            current: true,
-            features: [
-                'Private user-scoped storage bucket',
-                'Password & expiring share links',
-                'In-browser previews & Trash restore',
-            ],
-        },
-        {
-            name: 'Plus',
-            tagline: 'Space to keep a little more',
-            monthlyPrice: '$4.00',
-            yearlyPrice: '$3.20',
-            storage: '2 TB secure storage',
-            popular: true,
-            features: [
-                'Everything in Free, expanded',
-                'Larger single-file upload limits',
-                'Priority file previews & search',
-            ],
-        },
-        {
-            name: 'Family',
-            tagline: 'Room for everyone you love',
-            monthlyPrice: '$9.00',
-            yearlyPrice: '$7.20',
-            storage: '3 TB secure storage',
-            features: [
-                'Shared spaces for up to 5 members',
-                'Individual private vaults included',
-                'Unified storage management',
-            ],
-        },
-    ]
+    const plans = MEMBERSHIP_PLANS
 
     return (
         <div className="space-y-8 animate-fade-in-up">

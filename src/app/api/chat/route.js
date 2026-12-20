@@ -35,7 +35,7 @@ function resolveChatModel() {
         process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY
     if (geminiApiKey) {
         const googleProvider = createGoogleGenerativeAI({ apiKey: geminiApiKey })
-        return googleProvider(process.env.GEMINI_MODEL || 'gemini-2.5-flash')
+        return googleProvider(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
     }
 
     if (process.env.OPENAI_API_KEY) {
@@ -78,10 +78,15 @@ export async function POST(req) {
             )
         }
 
+        let streamErrorMessage = null
         const result = streamText({
             model,
             messages,
             system: 'You are Nimbus, a helpful AI assistant for a cloud storage platform called NimbusVault. Assist users with file management questions and general inquiries. Keep responses concise and friendly.',
+            onError({ error }) {
+                console.error('AI Stream onError:', error)
+                streamErrorMessage = error?.message || 'Unable to generate an AI response right now.'
+            },
         })
 
         const stream = new ReadableStream({
@@ -95,11 +100,18 @@ export async function POST(req) {
                             controller.enqueue(encoder.encode(chunk))
                         }
                     }
+                    if (!hasOutput && streamErrorMessage) {
+                        controller.enqueue(encoder.encode(`AI Error: ${streamErrorMessage}`))
+                    }
                 } catch (err) {
                     console.error('Stream Error:', err)
                     if (!hasOutput) {
                         controller.enqueue(
-                            encoder.encode('Unable to reach the AI service right now. Please verify your Gemini/OpenAI API key and quota.')
+                            encoder.encode(
+                                streamErrorMessage ||
+                                    err?.message ||
+                                    'Unable to reach the AI service right now. Please verify your Gemini/OpenAI API key and quota.'
+                            )
                         )
                     }
                 }

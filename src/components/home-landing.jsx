@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BrandMark, FolderIllustration } from '@/components/brand-mark'
+import { MEMBERSHIP_PLANS } from '@/utils/plans'
 
 const emptySubscribe = () => () => {}
 
@@ -46,46 +47,7 @@ export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
     },
   ]
 
-  const plans = [
-    {
-      name: 'Free',
-      tagline: 'A little room for everyday life',
-      monthlyPrice: '$0',
-      yearlyPrice: '$0',
-      storage: '10 GB secure storage',
-      current: true,
-      features: [
-        'Private user-scoped storage bucket',
-        'Password & expiring share links',
-        'In-browser previews & AI assistant',
-      ],
-    },
-    {
-      name: 'Plus',
-      tagline: 'Space to keep a little more',
-      monthlyPrice: '$4.00',
-      yearlyPrice: '$3.20',
-      storage: '2 TB secure storage',
-      popular: true,
-      features: [
-        'Everything in Free, expanded',
-        'Priority file previews & search',
-        'Extended share link analytics',
-      ],
-    },
-    {
-      name: 'Family',
-      tagline: 'Room for everyone you love',
-      monthlyPrice: '$9.00',
-      yearlyPrice: '$7.20',
-      storage: '3 TB secure storage',
-      features: [
-        'Shared family folders & spaces',
-        'Individual private vaults included',
-        'Simple unified storage controls',
-      ],
-    },
-  ]
+  const plans = MEMBERSHIP_PLANS
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 transition-colors">
