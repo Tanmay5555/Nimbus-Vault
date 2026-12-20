@@ -1,10 +1,10 @@
 -- Nimbus-Vault Supabase Database & Storage Schema
 -- Run this script in the Supabase SQL Editor before deploying or using sharing/metadata features.
 
--- 1. Private Storage Bucket (50 MB object limit) & Row-Level Policies
+-- 1. Private Storage Bucket (10 GB max object limit; per-tier caps enforced by PLAN_RULES & reserve_storage_quota) & Row-Level Policies
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('files', 'files', false, 52428800)
-on conflict (id) do update set public = false, file_size_limit = 52428800;
+values ('files', 'files', false, 10737418240)
+on conflict (id) do update set public = false, file_size_limit = 10737418240;
 
 drop policy if exists "Users can view their own storage files" on storage.objects;
 create policy "Users can view their own storage files"

@@ -12,7 +12,7 @@ import {
     X,
 } from 'lucide-react'
 import { cn } from '@/utils/cn'
-import { formatFileSize, STORAGE_QUOTA_BYTES } from '@/utils/format'
+import { formatFileSize } from '@/utils/format'
 import { BrandMark } from '@/components/brand-mark'
 
 export function DashboardSidebar({
@@ -29,12 +29,17 @@ export function DashboardSidebar({
     fileInputRef,
     onUploadChange,
     uploading,
-    storageSummary,
+    membership,
+    isNearQuota,
+    isUploadBlocked,
     onOpenCreateFolder,
     onSelectStarredFile,
     onOpenProfile,
 }) {
-    const { totalSize, usagePercentage } = storageSummary
+    const usedBytes = membership?.storageUsedBytes ?? 0
+    const limitBytes = membership?.storageLimitBytes ?? 1073741824
+    const usagePercentage = Math.min((usedBytes / Math.max(limitBytes, 1)) * 100, 100)
+    const tierName = membership?.rules?.name || 'Free Starter'
 
     const navItems = [
         { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, resetPath: true },
@@ -95,12 +100,11 @@ export function DashboardSidebar({
                 multiple
                 className="hidden"
                 onChange={onUploadChange}
-                disabled={uploading}
+                disabled={uploading || isUploadBlocked}
             />
 
             {/* Scrollable Navigation */}
             <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-                {/* Main Nav */}
                 <nav className="space-y-0.5">
                     {navItems.map((item) => {
                         const IconComponent = item.icon
@@ -232,11 +236,16 @@ export function DashboardSidebar({
                 </div>
             </div>
 
-            {/* Bottom Storage & User Footer */}
+            {/* Bottom Storage Meter & User Footer */}
             <div className="border-t border-slate-100 dark:border-slate-800 p-4 space-y-4 bg-white dark:bg-slate-900 shrink-0">
                 <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-slate-700 dark:text-slate-200">Storage</span>
+                        <span className="font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                            Storage
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-medium">
+                                {tierName.split(' ')[0]}
+                            </span>
+                        </span>
                         <button
                             onClick={() => {
                                 setView('plans')
@@ -249,13 +258,27 @@ export function DashboardSidebar({
                     </div>
                     <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
                         <div
-                            className="bg-[#2563EB] h-1.5 rounded-full transition-all duration-500"
-                            style={{ width: `${Math.max(usagePercentage, totalSize > 0 ? 2 : 0)}%` }}
+                            className={cn(
+                                'h-1.5 rounded-full transition-all duration-500',
+                                isUploadBlocked
+                                    ? 'bg-rose-500'
+                                    : isNearQuota
+                                      ? 'bg-amber-500'
+                                      : 'bg-[#2563EB]'
+                            )}
+                            style={{ width: `${Math.max(usagePercentage, usedBytes > 0 ? 2 : 0)}%` }}
                         />
                     </div>
-                    <p className="text-[11px] text-slate-400">
-                        {formatFileSize(totalSize)} of {formatFileSize(STORAGE_QUOTA_BYTES)}
-                    </p>
+                    <div className="flex items-center justify-between text-[11px]">
+                        <span className={cn(isUploadBlocked ? 'text-rose-600 font-medium' : isNearQuota ? 'text-amber-600 font-medium' : 'text-slate-400')}>
+                            {formatFileSize(usedBytes)} of {formatFileSize(limitBytes)}
+                        </span>
+                        {isUploadBlocked ? (
+                            <span className="text-[10px] font-semibold text-rose-600">Full</span>
+                        ) : isNearQuota ? (
+                            <span className="text-[10px] font-semibold text-amber-600">{Math.round(usagePercentage)}%</span>
+                        ) : null}
+                    </div>
                 </div>
 
                 <button

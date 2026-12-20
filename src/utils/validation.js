@@ -1,4 +1,6 @@
-export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024 // 50 MB per upload
+import { PLAN_RULES } from '@/config/plans'
+
+export const MAX_FILE_SIZE_BYTES = PLAN_RULES.free.maxFileSizeBytes // 50 MB default
 export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
 export const MAX_NAME_LENGTH = 255
 
@@ -89,7 +91,7 @@ export function validateFileName(rawName) {
     return { valid: true, fileName: nameCheck.value, error: null }
 }
 
-export function validateUploadFile(file) {
+export function validateUploadFile(file, maxFileSizeBytes = MAX_FILE_SIZE_BYTES) {
     if (!file || typeof file.name !== 'string') {
         return { valid: false, error: 'Invalid file selected.' }
     }
@@ -99,14 +101,15 @@ export function validateUploadFile(file) {
         return { valid: false, error: nameCheck.error }
     }
 
-    if (typeof file.size !== 'number' || Number.isNaN(file.size) || !Number.isFinite(file.size) || file.size < 0) {
-        return { valid: false, error: 'Invalid file size.' }
+    if (typeof file.size !== 'number' || Number.isNaN(file.size) || !Number.isFinite(file.size) || file.size <= 0) {
+        return { valid: false, error: 'File must be greater than 0 bytes.' }
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
+    if (file.size > maxFileSizeBytes) {
+        const limitMb = Math.round(maxFileSizeBytes / (1024 * 1024))
         return {
             valid: false,
-            error: `File "${nameCheck.fileName}" exceeds the 50 MB upload limit.`,
+            error: `File "${nameCheck.fileName}" exceeds the ${limitMb} MB limit for your plan.`,
         }
     }
 

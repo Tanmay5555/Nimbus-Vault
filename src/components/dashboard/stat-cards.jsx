@@ -2,13 +2,14 @@
 
 import { ArrowRight } from 'lucide-react'
 import { cn } from '@/utils/cn'
-import { formatFileSize, STORAGE_QUOTA_BYTES } from '@/utils/format'
+import { formatFileSize } from '@/utils/format'
 import { FolderIllustration } from '@/components/brand-mark'
 
 export function DashboardStatCards({
     selectedCategory,
     setSelectedCategory,
     stats,
+    membership,
     onOpenAnalytics,
 }) {
     const folderCards = [
@@ -35,7 +36,9 @@ export function DashboardStatCards({
         },
     ]
 
-    const safeQuota = STORAGE_QUOTA_BYTES || 1
+    const limitBytes = membership?.storageLimitBytes || 1073741824
+    const usedBytes = membership?.storageUsedBytes ?? stats.totalSize
+    const safeQuota = Math.max(limitBytes, 1)
     const imgsPct = Math.min((stats.imgsSize / safeQuota) * 100, 100)
     const docsPct = Math.min((stats.docsSize / safeQuota) * 100, 100)
     const vidsPct = Math.min((stats.vidsSize / safeQuota) * 100, 100)
@@ -94,10 +97,10 @@ export function DashboardStatCards({
                         </p>
                         <div className="mt-1.5 flex items-baseline gap-1.5">
                             <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                                {formatFileSize(stats.totalSize)}
+                                {formatFileSize(usedBytes)}
                             </span>
                             <span className="text-xs text-slate-400">
-                                of {formatFileSize(STORAGE_QUOTA_BYTES)} used
+                                of {formatFileSize(limitBytes)} used
                             </span>
                         </div>
                     </div>

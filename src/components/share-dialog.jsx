@@ -13,7 +13,7 @@ import { useToast } from '@/components/ui/toast'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 
-export function ShareDialog({ filePath, isOpen, onClose }) {
+export function ShareDialog({ filePath, isOpen, onClose, allowPasswordLinks = false }) {
     const [password, setPassword] = useState('')
     const [showPassword, setShowPassword] = useState(false)
     const [expiresAt, setExpiresAt] = useState(null)
@@ -98,23 +98,35 @@ export function ShareDialog({ filePath, isOpen, onClose }) {
 
                 {!generatedLink ? (
                     <div className="space-y-5 py-2">
-                        {/* Password Protection */}
+                        {/* Password Protection (Feature-Gated by Plan) */}
                         <div className="flex items-center justify-between space-x-2 bg-[#F7F8FA] dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
                             <div className="flex flex-col gap-0.5">
                                 <Label htmlFor="password-mode" className="font-medium flex items-center gap-2 text-xs text-slate-800 dark:text-slate-200">
                                     <Lock className="w-3.5 h-3.5 text-[#2563EB]" />
                                     Password protection
+                                    {!allowPasswordLinks && (
+                                        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 text-[10px] font-semibold">
+                                            Pro+
+                                        </span>
+                                    )}
                                 </Label>
-                                <span className="text-[11px] text-slate-400">Require password before opening</span>
+                                <span className="text-[11px] text-slate-400">
+                                    {allowPasswordLinks
+                                        ? 'Require password before opening'
+                                        : 'Upgrade to Pro Vault or Enterprise to password-lock links'}
+                                </span>
                             </div>
                             <Switch
                                 id="password-mode"
-                                checked={isPasswordEnabled}
-                                onCheckedChange={setIsPasswordEnabled}
+                                checked={allowPasswordLinks && isPasswordEnabled}
+                                disabled={!allowPasswordLinks}
+                                onCheckedChange={(checked) => {
+                                    if (allowPasswordLinks) setIsPasswordEnabled(checked)
+                                }}
                             />
                         </div>
 
-                        {isPasswordEnabled && (
+                        {allowPasswordLinks && isPasswordEnabled && (
                             <div className="pl-3.5 border-l-2 border-[#2563EB] space-y-1.5 animate-fade-in-up">
                                 <Label className="text-xs font-medium text-slate-600 dark:text-slate-400">Set password</Label>
                                 <div className="relative">

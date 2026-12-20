@@ -19,14 +19,18 @@ export function StorageAnalyticsModal({
   isOpen,
   onClose,
   files = [],
+  quotaBytes = STORAGE_QUOTA_BYTES,
+  usedBytes = null,
   onEmptyTrash,
   onFilterLargeFiles,
 }) {
   if (!isOpen) return null
 
   const getSize = (f) => f.size_bytes ?? f.metadata?.size ?? 0
-  const totalSize = files.reduce((acc, file) => acc + getSize(file), 0)
-  const usagePercentage = Math.min((totalSize / STORAGE_QUOTA_BYTES) * 100, 100)
+  const computedTotal = files.reduce((acc, file) => acc + getSize(file), 0)
+  const totalSize = typeof usedBytes === 'number' ? usedBytes : computedTotal
+  const effectiveQuota = Math.max(quotaBytes || STORAGE_QUOTA_BYTES, 1)
+  const usagePercentage = Math.min((totalSize / effectiveQuota) * 100, 100)
 
   const docsFiles = files.filter((f) => getFileCategory(f.name) === 'documents')
   const imgsFiles = files.filter((f) => getFileCategory(f.name) === 'images')
@@ -80,16 +84,16 @@ export function StorageAnalyticsModal({
           <div className="flex items-baseline justify-between text-xs">
             <span className="text-slate-500">Used capacity</span>
             <span className="font-semibold tabular-nums">
-              {formatFileSize(totalSize)} / 10 GB ({Math.round(usagePercentage)}%)
+              {formatFileSize(totalSize)} / {formatFileSize(effectiveQuota)} ({Math.round(usagePercentage)}%)
             </span>
           </div>
 
           <div className="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden flex">
-            <div className="bg-[#2563EB] h-full" style={{ width: `${(imgsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-            <div className="bg-amber-500 h-full" style={{ width: `${(docsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-            <div className="bg-emerald-500 h-full" style={{ width: `${(vidsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-            <div className="bg-violet-500 h-full" style={{ width: `${(audioSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-            <div className="bg-slate-400 h-full" style={{ width: `${(otherSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
+            <div className="bg-[#2563EB] h-full" style={{ width: `${(imgsSize / effectiveQuota) * 100}%` }} />
+            <div className="bg-amber-500 h-full" style={{ width: `${(docsSize / effectiveQuota) * 100}%` }} />
+            <div className="bg-emerald-500 h-full" style={{ width: `${(vidsSize / effectiveQuota) * 100}%` }} />
+            <div className="bg-violet-500 h-full" style={{ width: `${(audioSize / effectiveQuota) * 100}%` }} />
+            <div className="bg-slate-400 h-full" style={{ width: `${(otherSize / effectiveQuota) * 100}%` }} />
           </div>
         </div>
 

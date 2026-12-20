@@ -46,7 +46,36 @@ describe('Share API routes', () => {
         expect(res.status).toBe(403)
     })
 
-    it('creates a valid share link when file exists for owner', async () => {
+    it('creates a valid password-protected share link for Pro tier and blocks Free tier with 403', async () => {
+        mockCreateClient.mockResolvedValueOnce({
+            auth: { getUser: async () => ({ data: { user: { id: 'user-free' } }, error: null }) },
+            storage: {
+                from: () => ({
+                    list: async () => ({
+                        data: [{ name: 'doc.pdf', metadata: { size: 123 } }],
+                        error: null,
+                    }),
+                }),
+            },
+            rpc: async () => ({
+                data: [{
+                    user_id: 'user-free',
+                    tier_id: 'free',
+                    status: 'active',
+                    storage_limit_bytes: 1073741824,
+                    storage_used_bytes: 0,
+                }],
+                error: null,
+            }),
+        })
+
+        const freeReq = new Request('http://localhost:3000/api/share/create', {
+            method: 'POST',
+            body: JSON.stringify({ filePath: 'user-free/doc.pdf', password: 'secret' }),
+        })
+        const freeRes = await createShare(freeReq)
+        expect(freeRes.status).toBe(403)
+
         mockCreateClient.mockResolvedValue({
             auth: { getUser: async () => ({ data: { user: { id: 'user-a' } }, error: null }) },
             storage: {
@@ -57,6 +86,16 @@ describe('Share API routes', () => {
                     }),
                 }),
             },
+            rpc: async () => ({
+                data: [{
+                    user_id: 'user-a',
+                    tier_id: 'pro',
+                    status: 'active',
+                    storage_limit_bytes: 53687091200,
+                    storage_used_bytes: 0,
+                }],
+                error: null,
+            }),
             from: () => ({
                 insert: () => ({
                     select: () => ({

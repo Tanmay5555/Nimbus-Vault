@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { validateStorageFilePath } from '@/utils/validation'
 import { checkRateLimit } from '@/utils/rate-limit'
+import { fetchEffectiveMembership } from '@/utils/membership'
 
 export async function POST(request) {
     try {
@@ -54,6 +55,16 @@ export async function POST(request) {
 
         let passwordHash = null
         if (password !== null && password !== undefined && password !== '') {
+            const membership = await fetchEffectiveMembership(supabase, user.id)
+            if (!membership.rules.allowPasswordLinks) {
+                return NextResponse.json(
+                    {
+                        error: 'PASSWORD_LINKS_REQUIRE_PRO',
+                        message: 'Password-protected share links require a Pro or Enterprise plan.',
+                    },
+                    { status: 403 }
+                )
+            }
             if (typeof password !== 'string' || password.length < 4 || password.length > 128) {
                 return NextResponse.json(
                     { error: 'Password must be between 4 and 128 characters' },

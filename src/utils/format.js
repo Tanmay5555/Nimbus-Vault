@@ -1,4 +1,4 @@
-export const STORAGE_QUOTA_BYTES = 10 * 1024 * 1024 * 1024 // 10 GB
+export const STORAGE_QUOTA_BYTES = 1 * 1024 * 1024 * 1024 // 1 GB Free Starter default
 
 export const TAG_OPTIONS = [
     {

@@ -185,7 +185,7 @@ export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
                 <div className="flex justify-between mb-1.5">
                   <span className="font-medium text-slate-700 dark:text-slate-300">Storage</span>
-                  <span>2.4 GB / 10 GB</span>
+                  <span>240 MB / 1 GB</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                   <div className="h-full w-1/4 bg-[#2563EB] rounded-full" />
@@ -240,7 +240,7 @@ export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
                       Storage overview
                     </p>
                     <p className="text-lg font-semibold text-slate-900 dark:text-white mt-1">
-                      2.4 GB <span className="text-xs font-normal text-slate-400">of 10 GB used</span>
+                      240 MB <span className="text-xs font-normal text-slate-400">of 1 GB used</span>
                     </p>
                   </div>
                   <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex my-3">
@@ -299,14 +299,14 @@ export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
               Start free. Stay organized.
             </h2>
             <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400 max-w-lg">
-              Begin with 10 GB of private cloud storage and upgrade whenever you need a little more room.
+              Begin with 1 GB of private cloud storage on Free Starter and upgrade whenever you need a little more room.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-6 shrink-0">
             <div>
-              <p className="text-xs font-medium text-slate-400">Free</p>
-              <p className="text-2xl font-semibold text-slate-900 dark:text-white">10 GB</p>
+              <p className="text-xs font-medium text-slate-400">Free Starter</p>
+              <p className="text-2xl font-semibold text-slate-900 dark:text-white">1 GB</p>
               <p className="text-[11px] text-slate-400">for everyday essentials</p>
             </div>
 
@@ -389,9 +389,9 @@ export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
                   Most popular
                 </span>
               )}
-              {plan.current && (
+              {plan.id === 'free' && (
                 <span className="absolute top-5 right-5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-semibold tracking-wide uppercase">
-                  Current
+                  Free tier
                 </span>
               )}
 
@@ -434,7 +434,7 @@ export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
                     : 'border-slate-200 dark:border-slate-700'
                 }`}
               >
-                {user ? (plan.current ? 'Open workspace' : 'Explore in workspace') : 'Get started'}
+                {user ? (plan.id === 'free' ? 'Open workspace' : 'Explore in workspace') : 'Get started'}
               </Button>
             </div>
           ))}

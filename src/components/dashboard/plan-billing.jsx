@@ -1,22 +1,42 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, Check, Cloud, CloudUpload, HardDrive } from 'lucide-react'
+import { ArrowRight, Check, Cloud, CloudUpload, HardDrive, Loader2, Ticket } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { cn } from '@/utils/cn'
-import { formatFileSize, STORAGE_QUOTA_BYTES } from '@/utils/format'
+import { formatFileSize } from '@/utils/format'
 import { MEMBERSHIP_PLANS } from '@/utils/plans'
 
 export function PlanBillingView({
-    storageSummary,
+    membership,
+    redeeming,
+    isNearQuota,
+    isUploadBlocked,
+    onRedeemPromoCode,
     onManageFiles,
     onUploadClick,
     onSelectPaidPlan,
 }) {
     const [billingCycle, setBillingCycle] = useState('yearly')
-    const { totalSize, usagePercentage } = storageSummary
+    const [promoCode, setPromoCode] = useState('')
 
-    const plans = MEMBERSHIP_PLANS
+    const activeTier = membership?.tier || 'free'
+    const activeStatus = membership?.status || 'active'
+    const activeRules = membership?.rules
+    const usedBytes = membership?.storageUsedBytes ?? 0
+    const limitBytes = membership?.storageLimitBytes ?? 1073741824
+    const usagePercentage = Math.min((usedBytes / Math.max(limitBytes, 1)) * 100, 100)
+    const validUntilLabel = membership?.validUntil
+        ? new Date(membership.validUntil).toLocaleDateString()
+        : null
+
+    const handleRedeem = async (e) => {
+        e.preventDefault()
+        if (!onRedeemPromoCode || !promoCode.trim()) return
+        const ok = await onRedeemPromoCode(promoCode)
+        if (ok) setPromoCode('')
+    }
 
     return (
         <div className="space-y-8 animate-fade-in-up">
@@ -30,13 +50,14 @@ export function PlanBillingView({
                         Plan &amp; billing
                     </h1>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                        Room for what matters — choose a plan that gives your files the space they need.
+                        Room for what matters — manage your storage tier, single-file limits, and promo codes.
                     </p>
                 </div>
 
                 <Button
                     variant="outline"
                     onClick={onUploadClick}
+                    disabled={isUploadBlocked}
                     className="gap-2 rounded-lg border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 h-9 text-xs font-medium self-start sm:self-auto"
                 >
                     <CloudUpload className="w-3.5 h-3.5" />
@@ -54,16 +75,24 @@ export function PlanBillingView({
                         <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-slate-400">
                             Current plan
                         </p>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
                             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                                NimbusVault Free
+                                {activeRules?.name || 'Free Starter'}
                             </h2>
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold uppercase tracking-wide">
-                                Active
+                            <span
+                                className={cn(
+                                    'px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide',
+                                    activeStatus === 'expired'
+                                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400'
+                                        : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
+                                )}
+                            >
+                                {activeStatus}
                             </span>
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                            {formatFileSize(STORAGE_QUOTA_BYTES)} storage · {formatFileSize(totalSize)} used
+                            {formatFileSize(limitBytes)} total · Up to {formatFileSize(activeRules?.maxFileSizeBytes)} per file
+                            {validUntilLabel ? ` · Valid until ${validUntilLabel}` : ''}
                         </p>
                     </div>
                 </div>
@@ -72,13 +101,16 @@ export function PlanBillingView({
                     <div className="flex items-center justify-between text-xs">
                         <span className="text-slate-500 dark:text-slate-400">Storage used</span>
                         <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
-                            {formatFileSize(totalSize)} / {formatFileSize(STORAGE_QUOTA_BYTES)}
+                            {formatFileSize(usedBytes)} / {formatFileSize(limitBytes)}
                         </span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
-                            className="h-full bg-[#2563EB] rounded-full transition-all duration-500"
-                            style={{ width: `${Math.max(usagePercentage, totalSize > 0 ? 2 : 0)}%` }}
+                            className={cn(
+                                'h-full rounded-full transition-all duration-500',
+                                isUploadBlocked ? 'bg-rose-500' : isNearQuota ? 'bg-amber-500' : 'bg-[#2563EB]'
+                            )}
+                            style={{ width: `${Math.max(usagePercentage, usedBytes > 0 ? 2 : 0)}%` }}
                         />
                     </div>
                     <div className="flex justify-end">
@@ -91,6 +123,38 @@ export function PlanBillingView({
                         </button>
                     </div>
                 </div>
+            </div>
+
+            {/* Promo / Beta Code Redemption */}
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] flex items-center justify-center shrink-0">
+                        <Ticket className="w-4 h-4" />
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                            Redeem a promo or beta code
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Unlock Pro Vault (50 GB) or Enterprise Vault (500 GB) instantly.
+                        </p>
+                    </div>
+                </div>
+                <form onSubmit={handleRedeem} className="flex items-center gap-2 w-full sm:w-auto">
+                    <Input
+                        placeholder="Enter promo code"
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value)}
+                        className="h-9 text-xs rounded-lg border-slate-200 dark:border-slate-700 sm:w-48 uppercase"
+                    />
+                    <Button
+                        type="submit"
+                        disabled={redeeming || !promoCode.trim()}
+                        className="h-9 px-4 text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-lg shrink-0"
+                    >
+                        {redeeming ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Redeem'}
+                    </Button>
+                </form>
             </div>
 
             {/* Plan Comparison */}
@@ -135,72 +199,75 @@ export function PlanBillingView({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                    {plans.map((plan) => (
-                        <div
-                            key={plan.name}
-                            className={cn(
-                                'relative rounded-2xl border bg-white dark:bg-slate-900 p-6 flex flex-col justify-between transition-all',
-                                plan.popular
-                                    ? 'border-[#2563EB] ring-1 ring-[#2563EB]/20 shadow-xs'
-                                    : 'border-slate-200/80 dark:border-slate-800'
-                            )}
-                        >
-                            {plan.popular && (
-                                <span className="absolute -top-2.5 right-5 px-2.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-semibold tracking-wide uppercase">
-                                    Most popular
-                                </span>
-                            )}
-                            {plan.current && (
-                                <span className="absolute top-5 right-5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-semibold tracking-wide uppercase">
-                                    Current
-                                </span>
-                            )}
-
-                            <div>
-                                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                                    {plan.name}
-                                </h3>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                    {plan.tagline}
-                                </p>
-
-                                <div className="mt-5 flex items-baseline gap-1">
-                                    <span className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                                        {billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice}
-                                    </span>
-                                    <span className="text-xs text-slate-400">/month</span>
-                                </div>
-
-                                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                                    <HardDrive className="w-3.5 h-3.5 text-[#2563EB]" />
-                                    {plan.storage}
-                                </div>
-
-                                <ul className="mt-4 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
-                                    {plan.features.map((feat) => (
-                                        <li key={feat} className="flex items-start gap-2">
-                                            <Check className="w-3.5 h-3.5 text-[#2563EB] mt-0.5 shrink-0" />
-                                            <span>{feat}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-
-                            <Button
-                                disabled={plan.current}
-                                onClick={() => onSelectPaidPlan(plan.name)}
-                                variant={plan.popular ? 'default' : 'outline'}
+                    {MEMBERSHIP_PLANS.map((plan) => {
+                        const isCurrent = activeTier === plan.id
+                        return (
+                            <div
+                                key={plan.id}
                                 className={cn(
-                                    'mt-6 w-full rounded-lg h-9 text-xs font-medium',
+                                    'relative rounded-2xl border bg-white dark:bg-slate-900 p-6 flex flex-col justify-between transition-all',
                                     plan.popular
-                                        ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
-                                        : 'border-slate-200 dark:border-slate-700'
+                                        ? 'border-[#2563EB] ring-1 ring-[#2563EB]/20 shadow-xs'
+                                        : 'border-slate-200/80 dark:border-slate-800'
                                 )}
                             >
-                                {plan.current ? 'Current plan' : `Upgrade to ${plan.name}`}
-                            </Button>
-                        </div>
-                    ))}
+                                {plan.popular && (
+                                    <span className="absolute -top-2.5 right-5 px-2.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-semibold tracking-wide uppercase">
+                                        Most popular
+                                    </span>
+                                )}
+                                {isCurrent && (
+                                    <span className="absolute top-5 right-5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-semibold tracking-wide uppercase">
+                                        Current
+                                    </span>
+                                )}
+
+                                <div>
+                                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                                        {plan.name}
+                                    </h3>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                        {plan.tagline}
+                                    </p>
+
+                                    <div className="mt-5 flex items-baseline gap-1">
+                                        <span className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                                            {billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice}
+                                        </span>
+                                        <span className="text-xs text-slate-400">/month</span>
+                                    </div>
+
+                                    <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                                        <HardDrive className="w-3.5 h-3.5 text-[#2563EB]" />
+                                        {plan.storage}
+                                    </div>
+
+                                    <ul className="mt-4 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
+                                        {plan.features.map((feat) => (
+                                            <li key={feat} className="flex items-start gap-2">
+                                                <Check className="w-3.5 h-3.5 text-[#2563EB] mt-0.5 shrink-0" />
+                                                <span>{feat}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+
+                                <Button
+                                    disabled={isCurrent}
+                                    onClick={() => onSelectPaidPlan(plan.name)}
+                                    variant={plan.popular ? 'default' : 'outline'}
+                                    className={cn(
+                                        'mt-6 w-full rounded-lg h-9 text-xs font-medium',
+                                        plan.popular
+                                            ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+                                            : 'border-slate-200 dark:border-slate-700'
+                                    )}
+                                >
+                                    {isCurrent ? 'Current plan' : `Upgrade to ${plan.name}`}
+                                </Button>
+                            </div>
+                        )
+                    })}
                 </div>
             </div>
         </div>

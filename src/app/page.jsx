@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useSyncExternalStore } from 'react'
+import { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import {
@@ -15,6 +15,7 @@ import {
     Plus,
     ArrowRight,
     ChevronDown,
+    AlertTriangle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,8 +29,9 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/toast'
 import { cn } from '@/utils/cn'
-import { getFileCategory, STORAGE_QUOTA_BYTES, TAG_OPTIONS } from '@/utils/format'
+import { getFileCategory, formatFileSize, TAG_OPTIONS } from '@/utils/format'
 import { useVaultFiles } from '@/hooks/use-vault-files'
+import { useMembership } from '@/hooks/use-membership'
 import { HomeLanding } from '@/components/home-landing'
 import { ShareDialog } from '@/components/share-dialog'
 import { FileInspector } from '@/components/file-inspector'
@@ -90,7 +92,24 @@ export default function Dashboard() {
     const [analyticsOpen, setAnalyticsOpen] = useState(false)
     const fileInputRef = useRef(null)
 
-    const vault = useVaultFiles({ view, addToast })
+    const [userIdForMembership, setUserIdForMembership] = useState(null)
+    const {
+        membership,
+        redeeming,
+        isNearQuota,
+        isUploadBlocked,
+        isDowngradedOverQuota,
+        refreshMembership,
+        redeemPromoCode,
+    } = useMembership({ user: userIdForMembership ? { id: userIdForMembership } : null, addToast })
+
+    const vault = useVaultFiles({
+        view,
+        addToast,
+        membership,
+        onQuotaChange: refreshMembership,
+        onQuotaBlocked: () => setView('plans'),
+    })
     const {
         user,
         files,
@@ -103,7 +122,13 @@ export default function Dashboard() {
         getObjectPath,
     } = vault
 
-    const canUploadInView = view !== 'trash' && view !== 'plans'
+    useEffect(() => {
+        const nextId = user?.id || null
+        const t = setTimeout(() => setUserIdForMembership(nextId), 0)
+        return () => clearTimeout(t)
+    }, [user?.id])
+
+    const canUploadInView = view !== 'trash' && view !== 'plans' && !isUploadBlocked
     const analyticsSource = allVaultFiles.length > 0 ? allVaultFiles : files
     const getItemSize = (item) => item.size_bytes ?? item.metadata?.size ?? 0
 
@@ -113,9 +138,10 @@ export default function Dashboard() {
     const audioFiles = analyticsSource.filter((f) => getFileCategory(f.name) === 'audio')
 
     const totalSize = analyticsSource.reduce((acc, file) => acc + getItemSize(file), 0)
+    const storageLimitBytes = membership?.storageLimitBytes || 1073741824
     const storageSummary = {
-        totalSize,
-        usagePercentage: Math.min((totalSize / STORAGE_QUOTA_BYTES) * 100, 100),
+        totalSize: membership?.storageUsedBytes ?? totalSize,
+        usagePercentage: Math.min(((membership?.storageUsedBytes ?? totalSize) / Math.max(storageLimitBytes, 1)) * 100, 100),
         docsSize: docsFiles.reduce((acc, f) => acc + getItemSize(f), 0),
         imgsSize: imgsFiles.reduce((acc, f) => acc + getItemSize(f), 0),
         vidsSize: vidsFiles.reduce((acc, f) => acc + getItemSize(f), 0),
@@ -388,7 +414,9 @@ export default function Dashboard() {
                     await vault.uploadFileList(e.target.files)
                     if (fileInputRef.current) fileInputRef.current.value = ''
                 }}
-                storageSummary={storageSummary}
+                membership={membership}
+                isNearQuota={isNearQuota}
+                isUploadBlocked={isUploadBlocked}
                 onOpenCreateFolder={() => setIsCreatingFolder(true)}
                 onSelectStarredFile={openStarredSidebarFile}
                 onOpenProfile={() => router.push('/profile')}
@@ -433,16 +461,44 @@ export default function Dashboard() {
 
                 <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-7 bg-[#F7F8FA] dark:bg-[#0B0F17]">
                     <div className="max-w-6xl mx-auto">
+                        {isUploadBlocked && view !== 'plans' && (
+                            <div className="mb-6 rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+                                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                    <div>
+                                        <p className="font-semibold">
+                                            {isDowngradedOverQuota
+                                                ? 'Your paid plan expired — storage is over the Free Starter limit'
+                                                : 'Storage quota reached'}
+                                        </p>
+                                        <p className="text-rose-700/90 dark:text-rose-300 mt-0.5">
+                                            Existing files stay safe and downloadable, but new uploads are paused ({formatFileSize(membership.storageUsedBytes)} / {formatFileSize(membership.storageLimitBytes)}). Delete unused files or upgrade your plan.
+                                        </p>
+                                    </div>
+                                </div>
+                                <Button
+                                    size="sm"
+                                    onClick={() => setView('plans')}
+                                    className="bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs h-8 shrink-0 self-start sm:self-auto"
+                                >
+                                    Upgrade plan
+                                </Button>
+                            </div>
+                        )}
                         {view === 'plans' ? (
                             <PlanBillingView
-                                storageSummary={storageSummary}
+                                membership={membership}
+                                redeeming={redeeming}
+                                isNearQuota={isNearQuota}
+                                isUploadBlocked={isUploadBlocked}
+                                onRedeemPromoCode={redeemPromoCode}
                                 onManageFiles={() => {
                                     setView('files')
                                     setCurrentPath([])
                                 }}
                                 onUploadClick={() => fileInputRef.current?.click()}
                                 onSelectPaidPlan={(planName) =>
-                                    addToast(`${planName} upgrades are coming soon — your Free Vault is active.`, 'info')
+                                    addToast(`${planName} checkout is coming soon — redeem a beta promo code below to upgrade immediately.`, 'info')
                                 }
                             />
                         ) : (
@@ -502,7 +558,7 @@ export default function Dashboard() {
                                                     variant="outline"
                                                     className="gap-2 border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg h-9 px-3.5 text-xs font-medium shadow-2xs"
                                                     onClick={() => fileInputRef.current?.click()}
-                                                    disabled={uploading}
+                                                    disabled={uploading || isUploadBlocked}
                                                 >
                                                     <CloudUpload className="w-3.5 h-3.5 text-slate-500" />
                                                     {uploading ? 'Uploading...' : 'Upload files'}
@@ -536,11 +592,16 @@ export default function Dashboard() {
                                                                     New folder
                                                                 </button>
                                                                 <button
+                                                                    disabled={isUploadBlocked}
                                                                     onClick={() => {
                                                                         setIsCreateMenuOpen(false)
+                                                                        if (isUploadBlocked) {
+                                                                            addToast('Storage quota reached. Delete unused files or upgrade your plan.', 'error')
+                                                                            return
+                                                                        }
                                                                         fileInputRef.current?.click()
                                                                     }}
-                                                                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                                                                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                                                 >
                                                                     <CloudUpload className="w-3.5 h-3.5 text-[#2563EB]" />
                                                                     Upload files
@@ -560,6 +621,7 @@ export default function Dashboard() {
                                         selectedCategory={selectedCategory}
                                         setSelectedCategory={setSelectedCategory}
                                         stats={storageSummary}
+                                        membership={membership}
                                         onOpenAnalytics={() => setAnalyticsOpen(true)}
                                     />
                                 )}
@@ -887,6 +949,7 @@ export default function Dashboard() {
                 isOpen={shareDialogOpen}
                 onClose={() => setShareDialogOpen(false)}
                 filePath={fileToShare}
+                allowPasswordLinks={Boolean(membership?.rules?.allowPasswordLinks)}
             />
 
             <FileInspector
@@ -938,6 +1001,8 @@ export default function Dashboard() {
                 isOpen={analyticsOpen}
                 onClose={() => setAnalyticsOpen(false)}
                 files={analyticsSource}
+                quotaBytes={membership?.storageLimitBytes}
+                usedBytes={membership?.storageUsedBytes}
                 onEmptyTrash={async () => {
                     const ok = await vault.emptyTrash()
                     if (ok) setAnalyticsOpen(false)
