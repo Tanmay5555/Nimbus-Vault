@@ -149,4 +149,49 @@ describe('Share API routes', () => {
         expect(okRes.status).toBe(200)
         expect(okJson.downloadUrl).toBe('https://signed.example.com/doc.pdf')
     })
+
+    it('returns 503 when admin credentials are missing and 404 when shared file was deleted', async () => {
+        mockCreateAdminClient.mockImplementationOnce(() => {
+            throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY')
+        })
+        const unconfiguredRes = await getShareMeta(
+            new Request('http://localhost:3000/api/share/abcd1234abcd1234'),
+            { params: Promise.resolve({ token: 'abcd1234abcd1234' }) }
+        )
+        expect(unconfiguredRes.status).toBe(503)
+
+        mockCreateAdminClient.mockReturnValue({
+            from: () => ({
+                select: () => ({
+                    eq: () => ({
+                        single: async () => ({
+                            data: {
+                                id: 's2',
+                                file_path: 'user-a/deleted.pdf',
+                                password_hash: null,
+                                expires_at: null,
+                                views: 0,
+                            },
+                            error: null,
+                        }),
+                    }),
+                }),
+            }),
+            storage: {
+                from: () => ({
+                    createSignedUrl: async () => ({
+                        data: null,
+                        error: { statusCode: '404', message: 'Object not found' },
+                    }),
+                }),
+            },
+        })
+        const missingFileRes = await accessShare(
+            new Request('http://localhost:3000/api/share/access', {
+                method: 'POST',
+                body: JSON.stringify({ token: 'abcd1234abcd1234' }),
+            })
+        )
+        expect(missingFileRes.status).toBe(404)
+    })
 })

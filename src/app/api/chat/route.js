@@ -70,12 +70,21 @@ export async function POST(req) {
         const stream = new ReadableStream({
             async start(controller) {
                 const encoder = new TextEncoder()
+                let hasOutput = false
                 try {
                     for await (const chunk of result.textStream) {
-                        controller.enqueue(encoder.encode(chunk))
+                        if (chunk) {
+                            hasOutput = true
+                            controller.enqueue(encoder.encode(chunk))
+                        }
                     }
                 } catch (err) {
                     console.error('Stream Error:', err)
+                    if (!hasOutput) {
+                        controller.enqueue(
+                            encoder.encode('Unable to reach OpenAI right now. Please verify OPENAI_API_KEY and quota.')
+                        )
+                    }
                 }
                 controller.close()
             },

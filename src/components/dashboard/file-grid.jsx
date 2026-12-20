@@ -13,7 +13,6 @@ import {
     Trash2Icon,
     RotateCcw,
 } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
 import { formatFileSize, TAG_OPTIONS } from '@/utils/format'
@@ -37,171 +36,175 @@ export function FileGrid({
     const [activeTagMenuFile, setActiveTagMenuFile] = useState(null)
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {files.map((file, index) => {
                 const style = getFileIconAndColor(file.name)
-                const fullPath = getObjectPath(file.name)
+                const fullPath = getObjectPath(file)
                 const meta = vaultItemsByPath[fullPath]
                 const isStarred = Boolean(meta?.is_starred)
-                const isSelected = selectedFiles.includes(file.name)
+                const selectionKey = fullPath || file.name
+                const isSelected = selectedFiles.includes(selectionKey)
                 const fileTag = meta?.tag || null
-                const isTagMenuOpen = activeTagMenuFile === file.name
+                const isTagMenuOpen = activeTagMenuFile === selectionKey
                 const tagConfig = TAG_OPTIONS.find((t) => t.name === fileTag)
 
                 return (
-                    <Card
-                        key={file.id || file.name}
-                        style={{ animationDelay: `${index * 35}ms` }}
+                    <div
+                        key={file.id || fullPath || file.name}
+                        style={{ animationDelay: `${index * 25}ms` }}
                         className={cn(
-                            'group relative hover:shadow-xl transition-all duration-300 border bg-white dark:bg-slate-900 rounded-3xl overflow-hidden animate-fade-in-up flex flex-col',
+                            'group relative rounded-2xl border bg-white dark:bg-slate-900 p-4 flex flex-col transition-all animate-fade-in-up',
                             isSelected
-                                ? 'ring-2 ring-orange-500 border-orange-500 bg-orange-500/5 dark:bg-orange-500/10'
-                                : 'border-slate-200 dark:border-slate-800',
+                                ? 'border-[#2563EB] ring-1 ring-[#2563EB]/30 bg-blue-50/30 dark:bg-blue-950/20'
+                                : 'border-slate-200/80 dark:border-slate-800 hover:shadow-xs',
                             style.glowColor
                         )}
                     >
-                        <CardContent className="p-5 flex flex-col flex-1">
-                            <div className="flex justify-between items-center mb-3">
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation()
-                                            toggleSelectFile(file.name)
-                                        }}
-                                        className="text-slate-400 hover:text-orange-500 transition-colors"
-                                    >
-                                        {isSelected ? (
-                                            <CheckSquare className="w-5 h-5 text-orange-500" />
-                                        ) : (
-                                            <Square className="w-5 h-5 opacity-40 group-hover:opacity-100" />
-                                        )}
-                                    </button>
-                                    <span className={cn('px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase border tracking-wider', style.badge)}>
-                                        {style.extLabel}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-1">
-                                    {view !== 'trash' && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className={cn('h-7 w-7 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 rounded-lg', isStarred && 'text-amber-500')}
-                                            title={isStarred ? 'Unstar' : 'Star'}
-                                            onClick={() => onToggleStar(file.name)}
-                                        >
-                                            <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-current')} />
-                                        </Button>
+                        <div className="flex justify-between items-center mb-3">
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation()
+                                        toggleSelectFile(selectionKey)
+                                    }}
+                                    className="text-slate-400 hover:text-[#2563EB] transition-colors"
+                                >
+                                    {isSelected ? (
+                                        <CheckSquare className="w-4 h-4 text-[#2563EB]" />
+                                    ) : (
+                                        <Square className="w-4 h-4 opacity-40 group-hover:opacity-100" />
                                     )}
+                                </button>
+                                <span className={cn('px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border tracking-wide', style.badge)}>
+                                    {style.extLabel}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center gap-0.5">
+                                {view !== 'trash' && (
                                     <Button
                                         variant="ghost"
                                         size="icon"
-                                        className="h-7 w-7 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 rounded-lg"
-                                        title="Inspect & Preview"
-                                        onClick={() => onInspect(file)}
+                                        className={cn(
+                                            'h-7 w-7 rounded-lg text-slate-400 hover:text-amber-500',
+                                            isStarred && 'text-amber-400'
+                                        )}
+                                        title={isStarred ? 'Unstar' : 'Star'}
+                                        onClick={() => onToggleStar(file)}
                                     >
-                                        <Eye className="w-3.5 h-3.5" />
+                                        <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-current')} />
                                     </Button>
-                                </div>
+                                )}
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 rounded-lg text-slate-400 hover:text-[#2563EB]"
+                                    title="Inspect & Preview"
+                                    onClick={() => onInspect(file)}
+                                >
+                                    <Eye className="w-3.5 h-3.5" />
+                                </Button>
                             </div>
+                        </div>
 
-                            <div
-                                onClick={() => onInspect(file)}
-                                className="h-28 flex items-center justify-center bg-slate-50 dark:bg-slate-800/40 rounded-2xl mb-4 cursor-pointer group-hover:scale-[1.02] transition-transform duration-300 border border-slate-100 dark:border-slate-800"
-                            >
-                                <div className="transform group-hover:scale-110 transition-transform duration-300">
-                                    {style.icon}
-                                </div>
+                        <div
+                            onClick={() => onInspect(file)}
+                            className="h-24 flex items-center justify-center bg-[#F7F8FA] dark:bg-slate-800/40 rounded-xl mb-3.5 cursor-pointer border border-slate-100 dark:border-slate-800 group-hover:border-slate-200 dark:group-hover:border-slate-700 transition-colors"
+                        >
+                            {style.largeIcon}
+                        </div>
+
+                        <div className="cursor-pointer mb-3" onClick={() => onInspect(file)}>
+                            <h3 className="font-medium text-slate-900 dark:text-slate-100 truncate text-[13px]" title={file.name}>
+                                {file.name}
+                            </h3>
+                            <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                                <span>{formatFileSize(file.metadata?.size)}</span>
+                                <span>{file.created_at ? new Date(file.created_at).toLocaleDateString() : 'Today'}</span>
                             </div>
+                        </div>
 
-                            <div className="cursor-pointer mb-3" onClick={() => onInspect(file)}>
-                                <h3 className="font-bold text-slate-900 dark:text-slate-100 truncate text-sm mb-1" title={file.name}>
-                                    {file.name}
-                                </h3>
-                                <div className="flex items-center justify-between text-xs text-slate-400">
-                                    <span>{formatFileSize(file.metadata?.size)}</span>
-                                    <span>{file.created_at ? new Date(file.created_at).toLocaleDateString() : 'Today'}</span>
-                                </div>
-                            </div>
-
-                            <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between relative">
-                                {fileTag ? (
-                                    <div className="flex items-center gap-1">
-                                        <span className={cn('px-2.5 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1', tagConfig?.pillClass)}>
-                                            ● {fileTag}
-                                        </span>
+                        <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between relative">
+                            {fileTag ? (
+                                <div className="flex items-center gap-1">
+                                    <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1', tagConfig?.pillClass)}>
+                                        ● {fileTag}
+                                    </span>
+                                    {view !== 'trash' && (
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation()
-                                                onSetTag(file.name, fileTag)
+                                                onSetTag(file, fileTag)
                                             }}
                                             className="text-slate-400 hover:text-rose-500 text-xs"
                                             title="Remove tag"
                                         >
                                             <X className="w-3 h-3" />
                                         </button>
-                                    </div>
-                                ) : (
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation()
-                                            setActiveTagMenuFile(isTagMenuOpen ? null : file.name)
-                                        }}
-                                        className="text-[11px] font-semibold text-slate-400 hover:text-orange-500 flex items-center gap-1"
-                                    >
-                                        <Tag className="w-3 h-3" /> + Tag
-                                    </button>
-                                )}
-
-                                {isTagMenuOpen && (
-                                    <div className="absolute bottom-10 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-30 flex items-center gap-1.5 animate-in fade-in zoom-in-95 duration-150">
-                                        {TAG_OPTIONS.map((tag) => (
-                                            <button
-                                                key={tag.name}
-                                                onClick={(e) => {
-                                                    e.stopPropagation()
-                                                    onSetTag(file.name, tag.name)
-                                                    setActiveTagMenuFile(null)
-                                                }}
-                                                className="px-2 py-1 text-[10px] font-bold rounded-lg hover:opacity-80 transition-opacity"
-                                                style={{
-                                                    backgroundColor: tag.swatchBg,
-                                                    color: tag.swatchText,
-                                                }}
-                                            >
-                                                {tag.name}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-
-                                <div className="flex items-center gap-1">
-                                    {view !== 'trash' ? (
-                                        <>
-                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-orange-600 rounded-lg" title="Download" onClick={() => onDownload(file.name)}>
-                                                <DownloadIcon className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-orange-600 rounded-lg" title="Share" onClick={() => onShare(file.name)}>
-                                                <Share2Icon className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-rose-500 rounded-lg" title="Move to Trash" onClick={() => onDelete(file.name)}>
-                                                <Trash2Icon className="w-3.5 h-3.5" />
-                                            </Button>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-emerald-600 rounded-lg" title="Restore File" onClick={() => onRestore(file.name)}>
-                                                <RotateCcw className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-500 rounded-lg" title="Delete Permanently" onClick={() => onDelete(file.name)}>
-                                                <Trash2Icon className="w-3.5 h-3.5" />
-                                            </Button>
-                                        </>
                                     )}
                                 </div>
+                            ) : view !== 'trash' ? (
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation()
+                                        setActiveTagMenuFile(isTagMenuOpen ? null : selectionKey)
+                                    }}
+                                    className="text-[11px] font-medium text-slate-400 hover:text-[#2563EB] flex items-center gap-1"
+                                >
+                                    <Tag className="w-3 h-3" /> Add tag
+                                </button>
+                            ) : (
+                                <span className="text-[11px] text-slate-400">Trashed</span>
+                            )}
+
+                            {isTagMenuOpen && view !== 'trash' && (
+                                <div className="absolute bottom-10 left-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg p-1.5 z-30 flex items-center gap-1 animate-fade-in-up">
+                                    {TAG_OPTIONS.map((tag) => (
+                                        <button
+                                            key={tag.name}
+                                            onClick={(e) => {
+                                                e.stopPropagation()
+                                                onSetTag(file, tag.name)
+                                                setActiveTagMenuFile(null)
+                                            }}
+                                            className="px-2 py-1 text-[10px] font-semibold rounded-md hover:opacity-80 transition-opacity"
+                                            style={{
+                                                backgroundColor: tag.swatchBg,
+                                                color: tag.swatchText,
+                                            }}
+                                        >
+                                            {tag.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
+                            <div className="flex items-center gap-0.5">
+                                {view !== 'trash' ? (
+                                    <>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-[#2563EB] rounded-lg" title="Download" onClick={() => onDownload(file)}>
+                                            <DownloadIcon className="w-3.5 h-3.5" />
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-[#2563EB] rounded-lg" title="Share" onClick={() => onShare(file)}>
+                                            <Share2Icon className="w-3.5 h-3.5" />
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-rose-500 rounded-lg" title="Move to Trash" onClick={() => onDelete(file)}>
+                                            <Trash2Icon className="w-3.5 h-3.5" />
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-emerald-600 rounded-lg" title="Restore File" onClick={() => onRestore(file.name)}>
+                                            <RotateCcw className="w-3.5 h-3.5" />
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-500 rounded-lg" title="Delete Permanently" onClick={() => onDelete(file)}>
+                                            <Trash2Icon className="w-3.5 h-3.5" />
+                                        </Button>
+                                    </>
+                                )}
                             </div>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </div>
                 )
             })}
         </div>

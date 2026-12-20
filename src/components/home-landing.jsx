@@ -1,294 +1,299 @@
 'use client'
 
-import React from 'react'
-import { useTimeGradient } from '@/components/providers/time-gradient-provider'
-import { TimeGradientBadge } from '@/components/time-gradient-selector'
-import { 
-  Cloud, Shield, Sparkles, Rocket, ArrowRight, HardDrive, Share2, 
-  Lock, Zap, FileText, CheckCircle2, Sun, Sunrise, Sunset, Moon, 
-  Layers, Bot, Clock, Star
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import React, { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useTheme } from 'next-themes'
+import {
+  ArrowRight,
+  Check,
+  FolderOpen,
+  HardDrive,
+  Lock,
+  Moon,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { BrandMark, FolderIllustration } from '@/components/brand-mark'
 
-export function HomeLanding({ onLaunchDashboard, user }) {
-  const { timePeriod, setManualMode, timeTheme, timeString } = useTimeGradient()
-  const { theme, setTheme } = useTheme()
+const emptySubscribe = () => () => {}
 
-  const features = [
+export function HomeLanding({ onLaunchDashboard, user, onOpenPlans }) {
+  const { resolvedTheme, setTheme } = useTheme()
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
+  const [billingCycle, setBillingCycle] = useState('yearly')
+
+  const pillars = [
     {
-      icon: Cloud,
-      title: 'Lightning Cloud Storage',
-      description: 'Upload, manage, and retrieve your files at high speeds with automatic bucket synchronization.',
-      color: 'from-blue-500 to-cyan-500'
-    },
-    {
-      icon: Sparkles,
-      title: 'Time-Adaptive UI Gradients',
-      description: 'The app seamlessly adapts its color gradients and aesthetic highlights based on your local clock.',
-      color: 'from-amber-500 to-rose-500'
-    },
-    {
-      icon: Bot,
-      title: 'Integrated AI Vault Assistant',
-      description: 'Ask questions, summarize document contents, and get storage assistance directly from the AI chat widget.',
-      color: 'from-purple-500 to-indigo-500'
+      icon: FolderOpen,
+      title: 'Everything in its place',
+      description:
+        'Keep work, memories, and the little things neatly organized in one calm space.',
     },
     {
       icon: Share2,
-      title: 'Protected Share Links',
-      description: 'Create shareable links with optional password protection, custom view limits, and expiration timers.',
-      color: 'from-emerald-500 to-teal-500'
+      title: 'Sharing, without the mess',
+      description:
+        'Send a link, choose who can open it, and stay in control of every file.',
     },
     {
-      icon: Lock,
-      title: 'End-to-End Vault Security',
-      description: 'Your data is secured with Supabase Auth and encrypted storage policies ensuring total file privacy.',
-      color: 'from-red-500 to-pink-500'
+      icon: ShieldCheck,
+      title: 'Private by design',
+      description:
+        'Your files are yours. Simple access controls keep your space personal.',
     },
-    {
-      icon: Layers,
-      title: 'Smart Tags & Categories',
-      description: 'Organize files with color tags, filter by documents, media, audio, or starred favorites instantly.',
-      color: 'from-cyan-500 to-blue-600'
-    }
   ]
 
-  const showcasePeriods = [
+  const plans = [
     {
-      key: 'morning',
-      title: 'Morning Dawn',
-      time: '05:00 - 11:59',
-      desc: 'Golden dawn light, warm rose accents & invigorating sunrise colors.',
-      icon: Sunrise,
-      gradientBg: 'from-amber-500/20 via-orange-500/20 to-rose-500/20',
-      badge: 'Sunrise Gold'
+      name: 'Free',
+      tagline: 'A little room for everyday life',
+      monthlyPrice: '$0',
+      yearlyPrice: '$0',
+      storage: '10 GB secure storage',
+      current: true,
+      features: [
+        'Private user-scoped storage bucket',
+        'Password & expiring share links',
+        'In-browser previews & AI assistant',
+      ],
     },
     {
-      key: 'afternoon',
-      title: 'Sunlit Day',
-      time: '12:00 - 16:59',
-      desc: 'Crisp midday sky, vivid azure highlights & electric blue energy.',
-      icon: Sun,
-      gradientBg: 'from-blue-500/20 via-cyan-500/20 to-indigo-500/20',
-      badge: 'Azure Sky'
+      name: 'Plus',
+      tagline: 'Space to keep a little more',
+      monthlyPrice: '$4.00',
+      yearlyPrice: '$3.20',
+      storage: '2 TB secure storage',
+      popular: true,
+      features: [
+        'Everything in Free, expanded',
+        'Priority file previews & search',
+        'Extended share link analytics',
+      ],
     },
     {
-      key: 'sunset',
-      title: 'Golden Sunset',
-      time: '17:00 - 20:59',
-      desc: 'Radiant sunset glow, violet twilight sky & orange-pink gradients.',
-      icon: Sunset,
-      gradientBg: 'from-orange-500/20 via-pink-500/20 to-purple-500/20',
-      badge: 'Twilight Magenta'
+      name: 'Family',
+      tagline: 'Room for everyone you love',
+      monthlyPrice: '$9.00',
+      yearlyPrice: '$7.20',
+      storage: '3 TB secure storage',
+      features: [
+        'Shared family folders & spaces',
+        'Individual private vaults included',
+        'Simple unified storage controls',
+      ],
     },
-    {
-      key: 'night',
-      title: 'Midnight Cosmic',
-      time: '21:00 - 04:59',
-      desc: 'Deep space indigo, obsidian night theme & vibrant neon violet glow.',
-      icon: Moon,
-      gradientBg: 'from-indigo-500/20 via-purple-500/20 to-teal-400/20',
-      badge: 'Starlight Neon'
-    }
   ]
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-1000 relative overflow-x-hidden">
-      {/* Background Dynamic Ambient Light Orbs */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        <div 
-          className={`absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full blur-[120px] transition-all duration-1000 animate-float ${timeTheme.lightOrb1}`}
-        />
-        <div 
-          className={`absolute top-[40%] right-[-10%] w-[500px] h-[500px] rounded-full blur-[130px] transition-all duration-1000 animate-float ${timeTheme.lightOrb2}`}
-          style={{ animationDelay: '2s' }}
-        />
-        <div 
-          className={`absolute bottom-[-10%] left-[30%] w-[600px] h-[600px] rounded-full blur-[140px] transition-all duration-1000 ${timeTheme.lightOrb3}`}
-        />
-        <div className="absolute inset-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] dark:bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
-      </div>
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 transition-colors">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-40 bg-white/85 dark:bg-[#0B0F17]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          <Link href="/" className="focus:outline-none">
+            <BrandMark />
+          </Link>
 
-      {/* Header / Navbar */}
-      <header className="sticky top-0 z-50 backdrop-blur-xl bg-white/70 dark:bg-slate-950/70 border-b border-slate-200/80 dark:border-slate-800/80 transition-all duration-1000">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-2xl ${timeTheme.buttonGradient} flex items-center justify-center text-white shadow-lg shadow-amber-500/20 transition-all duration-1000`}>
-              <Cloud className="w-5 h-5" />
-            </div>
-            <span className={`text-xl font-extrabold bg-gradient-to-r ${timeTheme.textGradient} bg-clip-text text-transparent tracking-tight transition-all duration-1000`}>
-              NimbusVault
-            </span>
-          </div>
+          <nav className="hidden md:flex items-center gap-7 text-[13px] font-medium text-slate-500 dark:text-slate-400">
+            <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              Features
+            </a>
+            <a href="#room-to-grow" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              Storage
+            </a>
+            <a href="#plans" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              Plans
+            </a>
+          </nav>
 
-          <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition-colors">Features</a>
-            <a href="#atmosphere" className="hover:text-slate-900 dark:hover:text-white transition-colors">Time Atmosphere</a>
-            <a href="#security" className="hover:text-slate-900 dark:hover:text-white transition-colors">Security</a>
-            <a href="#quota" className="hover:text-slate-900 dark:hover:text-white transition-colors">Storage</a>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <TimeGradientBadge />
-
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               aria-label="Toggle theme"
             >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+              {!mounted ? (
+                <span className="block w-4 h-4" />
+              ) : resolvedTheme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
             </button>
 
             {user ? (
               <Button
                 onClick={onLaunchDashboard}
-                className={`${timeTheme.buttonGradient} ${timeTheme.buttonHover} text-white font-bold rounded-xl shadow-lg transition-all duration-500 gap-2`}
+                className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13px] font-medium rounded-lg h-9 px-4 gap-1.5 shadow-xs"
               >
-                Launch Dashboard <ArrowRight className="w-4 h-4" />
+                Open dashboard
+                <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             ) : (
-              <div className="flex items-center gap-2">
-                <Link href="/login">
-                  <Button variant="ghost" className="font-semibold text-xs sm:text-sm rounded-xl">
-                    Sign In
-                  </Button>
-                </Link>
-                <Link href="/signup">
-                  <Button className={`${timeTheme.buttonGradient} ${timeTheme.buttonHover} text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all duration-500`}>
-                    Get Started Free
-                  </Button>
-                </Link>
-              </div>
+              <>
+                <Button
+                  asChild
+                  variant="ghost"
+                  className="text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 h-9 px-3 rounded-lg"
+                >
+                  <Link href="/login">Sign in</Link>
+                </Button>
+                <Button
+                  asChild
+                  className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13px] font-medium rounded-lg h-9 px-4 shadow-xs"
+                >
+                  <Link href="/signup">Create account</Link>
+                </Button>
+              </>
             )}
           </div>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section className="relative z-10 pt-16 pb-20 md:pt-24 md:pb-32 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center">
-        {/* Dynamic Time Greeting Badge */}
-        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border backdrop-blur-xl mb-6 shadow-sm animate-fade-in-up transition-all duration-1000 text-xs sm:text-sm font-semibold"
-          style={{
-            borderColor: `${timeTheme.accentColor}40`,
-            backgroundColor: `${timeTheme.accentColor}10`
-          }}
-        >
-          <Sparkles className="w-4 h-4 animate-spin-slow" style={{ color: timeTheme.accentColor }} />
-          <span>{timeTheme.greeting}</span>
-          <span className="text-slate-300 dark:text-slate-700">•</span>
-          <span className="font-bold" style={{ color: timeTheme.accentColor }}>{timeTheme.label} Atmosphere</span>
-        </div>
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-14 sm:pt-24 sm:pb-20">
+        <div className="max-w-2xl">
+          <p className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#2563EB] dark:text-blue-400 mb-3">
+            A clearer kind of cloud
+          </p>
+          <h1 className="text-4xl sm:text-5xl md:text-[52px] font-semibold tracking-tight text-slate-900 dark:text-white leading-[1.08]">
+            A calmer space that leaves your mind{' '}
+            <span className="text-[#2563EB] dark:text-blue-400">feeling lighter.</span>
+          </h1>
+          <p className="mt-5 text-base sm:text-lg text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl">
+            Keep the important things close and everything else right where you left it — with protected share links, instant previews, and an integrated AI assistant.
+          </p>
 
-        <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight max-w-4xl mx-auto leading-[1.1] mb-6">
-          Next-Gen Cloud Storage with{' '}
-          <span className={`bg-gradient-to-r ${timeTheme.textGradient} bg-clip-text text-transparent transition-all duration-1000`}>
-            Time-Adaptive Gradients
-          </span>
-        </h1>
-
-        <p className="text-lg sm:text-xl text-slate-600 dark:text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed mb-10">
-          Store, organize, and share your cloud files in an intelligent vault that dynamically evolves its gradient atmosphere based on the time of day.
-        </p>
-
-        {/* Dual Call-To-Action */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16">
-          <Button
-            onClick={onLaunchDashboard}
-            size="lg"
-            className={`${timeTheme.buttonGradient} ${timeTheme.buttonHover} text-white font-bold rounded-2xl h-14 px-8 text-base shadow-xl hover:scale-105 transition-all duration-300 gap-3 group`}
-          >
-            <Rocket className="w-5 h-5 group-hover:rotate-12 transition-transform" />
-            <span>Open Vault Dashboard</span>
-            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-          </Button>
-
-          <a href="#atmosphere">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <Button
-              variant="outline"
-              size="lg"
-              className="rounded-2xl h-14 px-8 text-base font-semibold border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 backdrop-blur-md transition-all gap-2"
+              onClick={onLaunchDashboard}
+              className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-medium rounded-lg h-11 px-5 text-sm gap-2 shadow-xs"
             >
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Explore Time Themes</span>
+              {user ? 'Open your workspace' : 'Start free'}
+              <ArrowRight className="w-4 h-4" />
             </Button>
-          </a>
+            <Button
+              asChild
+              variant="outline"
+              className="rounded-lg h-11 px-5 text-sm font-medium border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <a href="#plans">Compare plans</a>
+            </Button>
+          </div>
         </div>
 
-        {/* Interactive App Preview Showcase Card */}
-        <div className="relative max-w-5xl mx-auto rounded-3xl p-2 sm:p-4 bg-gradient-to-b from-white/80 to-white/40 dark:from-slate-900/80 dark:to-slate-900/40 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xl transition-all duration-1000 group">
-          <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-100 p-4 sm:p-6 text-left">
-            {/* Top Mac-style window controls */}
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-rose-500" />
-                <span className="w-3 h-3 rounded-full bg-amber-500" />
-                <span className="w-3 h-3 rounded-full bg-emerald-500" />
-                <span className="text-xs font-mono text-slate-400 ml-2">nimbus-vault://drive/my-files</span>
+        {/* Calm Workspace Window Preview */}
+        <div className="mt-14 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="h-11 px-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-[#FAFBFC] dark:bg-slate-900/80">
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
+              <span className="ml-2 font-medium text-slate-500 dark:text-slate-400">
+                Dashboard / Overview
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
+              <Lock className="w-3 h-3 text-[#2563EB]" /> Private Workspace
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 bg-[#F7F8FA] dark:bg-slate-950/60">
+            {/* Preview Sidebar */}
+            <div className="hidden md:flex md:col-span-3 flex-col justify-between p-4 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800">
+              <div className="space-y-4">
+                <BrandMark size="sm" />
+                <div className="space-y-1 text-xs">
+                  <div className="px-2.5 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 font-medium">
+                    Dashboard
+                  </div>
+                  <div className="px-2.5 py-2 rounded-lg text-slate-500 dark:text-slate-400">
+                    My files
+                  </div>
+                  <div className="px-2.5 py-2 rounded-lg text-slate-500 dark:text-slate-400">
+                    Starred
+                  </div>
+                  <div className="px-2.5 py-2 rounded-lg text-slate-500 dark:text-slate-400">
+                    Recent
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 flex items-center gap-1.5">
-                  <Clock className="w-3 h-3 text-amber-400" /> {timeString} ({timeTheme.label})
-                </span>
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                <div className="flex justify-between mb-1.5">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Storage</span>
+                  <span>2.4 GB / 10 GB</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-full w-1/4 bg-[#2563EB] rounded-full" />
+                </div>
               </div>
             </div>
 
-            {/* Dashboard Mockup Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              {/* Sidebar Mockup */}
-              <div className="space-y-2 hidden md:block border-r border-slate-800 pr-4">
-                <div className={`p-2.5 rounded-xl ${timeTheme.badgeBg} font-semibold text-xs flex items-center gap-2`}>
-                  <HardDrive className="w-4 h-4" /> My Vault Files
+            {/* Preview Main Content */}
+            <div className="md:col-span-9 p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-wider uppercase text-slate-400">
+                    Your quiet workspace
+                  </p>
+                  <p className="text-lg font-semibold text-slate-900 dark:text-white">
+                    Everything you need, right where you left it.
+                  </p>
                 </div>
-                <div className="p-2.5 rounded-xl hover:bg-slate-900 text-slate-400 text-xs flex items-center gap-2">
-                  <Star className="w-4 h-4" /> Starred Files
-                </div>
-                <div className="p-2.5 rounded-xl hover:bg-slate-900 text-slate-400 text-xs flex items-center gap-2">
-                  <Bot className="w-4 h-4" /> AI Vault Assistant
-                </div>
-                <div className="mt-8 p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs space-y-2">
-                  <div className="flex justify-between text-[11px] text-slate-400">
-                    <span>Vault Storage</span>
-                    <span className="font-bold text-slate-200">2.4 GB / 10 GB</span>
-                  </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className={`h-full ${timeTheme.buttonGradient} transition-all duration-1000`} style={{ width: '24%' }} />
-                  </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    Upload files
+                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-medium">
+                    + Create new
+                  </span>
                 </div>
               </div>
 
-              {/* Main Content Area Mockup */}
-              <div className="md:col-span-3 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold flex items-center gap-2">
-                      Recent Vault Documents
-                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-mono">ENCRYPTED</span>
-                    </h3>
-                    <p className="text-xs text-slate-400">Time-synced real-time dashboard view</p>
-                  </div>
-                  <Button size="sm" onClick={onLaunchDashboard} className={`${timeTheme.buttonGradient} text-xs font-bold rounded-lg`}>
-                    + Upload File
-                  </Button>
-                </div>
-
-                {/* Sample Mockup Items */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div className="lg:col-span-7 grid grid-cols-3 gap-3">
                   {[
-                    { name: 'Q4_Financial_Report.pdf', size: '4.2 MB', icon: FileText, color: 'text-rose-400', tag: 'Document' },
-                    { name: 'Product_Design_v2.png', size: '12.8 MB', icon: Layers, color: 'text-sky-400', tag: 'Design' },
-                    { name: 'Vault_AI_Summary.txt', size: '1.1 MB', icon: Sparkles, color: 'text-amber-400', tag: 'AI Insight' }
-                  ].map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-700 transition-all space-y-2">
-                      <div className="flex items-center justify-between">
-                        <item.icon className={`w-5 h-5 ${item.color}`} />
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">{item.tag}</span>
-                      </div>
-                      <div className="font-semibold text-xs truncate">{item.name}</div>
-                      <div className="text-[11px] text-slate-500">{item.size}</div>
+                    { name: 'Images', meta: '189 files', accent: 'blue' },
+                    { name: 'Documents', meta: '100 files', accent: 'slate' },
+                    { name: 'Videos', meta: '11 files', accent: 'emerald' },
+                  ].map((folder) => (
+                    <div
+                      key={folder.name}
+                      className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 flex flex-col items-start"
+                    >
+                      <FolderIllustration className="w-14 h-11 mb-2.5" accent={folder.accent} />
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                        {folder.name}
+                      </span>
+                      <span className="text-[11px] text-slate-400 mt-0.5">{folder.meta}</span>
                     </div>
                   ))}
+                </div>
+
+                <div className="lg:col-span-5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between">
+                  <div>
+                    <p className="text-[10px] font-semibold tracking-wider uppercase text-slate-400">
+                      Storage overview
+                    </p>
+                    <p className="text-lg font-semibold text-slate-900 dark:text-white mt-1">
+                      2.4 GB <span className="text-xs font-normal text-slate-400">of 10 GB used</span>
+                    </p>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex my-3">
+                    <div className="bg-[#2563EB] w-[45%]" />
+                    <div className="bg-amber-500 w-[25%]" />
+                    <div className="bg-emerald-500 w-[15%]" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Images
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" /> Documents
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -296,214 +301,225 @@ export function HomeLanding({ onLaunchDashboard, user }) {
         </div>
       </section>
 
-      {/* Time Atmosphere Showcase Section */}
-      <section id="atmosphere" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-200/60 dark:border-slate-800/60 relative">
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-200/60 dark:bg-slate-800/60 text-xs font-bold uppercase tracking-wider mb-4">
-            <Clock className="w-3.5 h-3.5 text-amber-500" /> Dynamic Time Palette Engine
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-4">
-            Aesthetic UI that Adapts to Your{' '}
-            <span className={`bg-gradient-to-r ${timeTheme.textGradient} bg-clip-text text-transparent transition-all duration-1000`}>
-              Local Time of Day
-            </span>
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-base">
-            Click any period below to preview how NimbusVault smooth-transitions its gradient background, card borders, light glow orbs, and text highlights!
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {showcasePeriods.map((p) => {
-            const PIcon = p.icon
-            const isActive = timePeriod === p.key
+      {/* 3-Card Value Pillars */}
+      <section id="features" className="max-w-6xl mx-auto px-4 sm:px-6 pb-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {pillars.map((pillar) => {
+            const Icon = pillar.icon
             return (
               <div
-                key={p.key}
-                onClick={() => setManualMode(p.key)}
-                className={`cursor-pointer rounded-3xl p-6 border transition-all duration-500 relative overflow-hidden group ${
-                  isActive
-                    ? 'border-2 shadow-2xl scale-105 bg-white dark:bg-slate-900'
-                    : 'border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 hover:scale-102 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-                style={{
-                  borderColor: isActive ? timeTheme.accentColor : undefined
-                }}
+                key={pillar.title}
+                className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 transition-colors hover:border-slate-300 dark:hover:border-slate-700"
               >
-                <div className={`absolute -top-10 -right-10 w-32 h-32 rounded-full bg-gradient-to-br ${p.gradientBg} blur-2xl group-hover:scale-150 transition-transform duration-700`} />
-                
-                <div className="flex items-center justify-between mb-4 relative z-10">
-                  <div className={`w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center`}>
-                    <PIcon className="w-6 h-6" style={{ color: isActive ? timeTheme.accentColor : undefined }} />
-                  </div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                    {p.time}
-                  </span>
+                <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 flex items-center justify-center mb-4">
+                  <Icon className="w-[18px] h-[18px]" />
                 </div>
-
-                <h3 className="text-xl font-bold mb-1 relative z-10">{p.title}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-4 relative z-10">{p.desc}</p>
-
-                <div className="flex items-center justify-between text-xs font-semibold relative z-10 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-400 font-mono text-[11px]">{p.badge}</span>
-                  <span className="flex items-center gap-1" style={{ color: timeTheme.accentColor }}>
-                    {isActive ? 'Active Theme' : 'Click to Apply'}
-                  </span>
-                </div>
+                <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white">
+                  {pillar.title}
+                </h2>
+                <p className="mt-2 text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {pillar.description}
+                </p>
               </div>
             )
           })}
         </div>
       </section>
 
-      {/* Features Grid */}
-      <section id="features" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-200/60 dark:border-slate-800/60">
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-200/60 dark:bg-slate-800/60 text-xs font-bold uppercase tracking-wider mb-4">
-            <Zap className="w-3.5 h-3.5 text-amber-500" /> Vault Capabilities
+      {/* Room to Grow Card */}
+      <section id="room-to-grow" className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 sm:p-9 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div>
+            <p className="text-[10px] font-semibold tracking-[0.16em] uppercase text-slate-400">
+              Room to grow
+            </p>
+            <h2 className="text-2xl sm:text-[26px] font-semibold tracking-tight text-slate-900 dark:text-white mt-2">
+              Start free. Stay organized.
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400 max-w-lg">
+              Begin with 10 GB of private cloud storage and upgrade whenever you need a little more room.
+            </p>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-4">
-            Built for Modern Workflows & Instant Access
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-base">
-            Everything you need for secure storage, intelligent file organization, and real-time collaboration.
-          </p>
+
+          <div className="flex flex-wrap items-center gap-6 shrink-0">
+            <div>
+              <p className="text-xs font-medium text-slate-400">Free</p>
+              <p className="text-2xl font-semibold text-slate-900 dark:text-white">10 GB</p>
+              <p className="text-[11px] text-slate-400">for everyday essentials</p>
+            </div>
+
+            {onOpenPlans ? (
+              <Button
+                variant="outline"
+                onClick={onOpenPlans}
+                className="rounded-lg h-10 px-4 text-xs font-medium border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 gap-2"
+              >
+                Compare plans
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            ) : (
+              <Button
+                asChild
+                variant="outline"
+                className="rounded-lg h-10 px-4 text-xs font-medium border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 gap-2"
+              >
+                <a href="#plans">
+                  Compare plans
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Simple, Honest Plans */}
+      <section id="plans" className="max-w-6xl mx-auto px-4 sm:px-6 py-14">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <p className="text-[10px] font-semibold tracking-[0.16em] uppercase text-slate-400">
+              Simple, honest plans
+            </p>
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white mt-1.5">
+              Find your fit
+            </h2>
+          </div>
+
+          <div className="inline-flex items-center p-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 self-start sm:self-auto">
+            <button
+              onClick={() => setBillingCycle('monthly')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                billingCycle === 'monthly'
+                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBillingCycle('yearly')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                billingCycle === 'yearly'
+                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              Yearly
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                Save 20%
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {features.map((feat, idx) => (
-            <div 
-              key={idx}
-              className="p-8 rounded-3xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 backdrop-blur-xl hover:shadow-xl transition-all duration-300 hover:-translate-y-1 group"
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {plans.map((plan) => (
+            <div
+              key={plan.name}
+              className={`relative rounded-2xl border bg-white dark:bg-slate-900 p-6 flex flex-col justify-between transition-all ${
+                plan.popular
+                  ? 'border-[#2563EB] ring-1 ring-[#2563EB]/20 shadow-sm'
+                  : 'border-slate-200/80 dark:border-slate-800'
+              }`}
             >
-              <div className={`w-14 h-14 rounded-2xl bg-gradient-to-tr ${feat.color} text-white flex items-center justify-center mb-6 shadow-md group-hover:scale-110 transition-transform duration-300`}>
-                <feat.icon className="w-7 h-7" />
+              {plan.popular && (
+                <span className="absolute -top-2.5 right-5 px-2.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-semibold tracking-wide uppercase">
+                  Most popular
+                </span>
+              )}
+              {plan.current && (
+                <span className="absolute top-5 right-5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-semibold tracking-wide uppercase">
+                  Current
+                </span>
+              )}
+
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  {plan.name}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {plan.tagline}
+                </p>
+
+                <div className="mt-5 flex items-baseline gap-1">
+                  <span className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                    {billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice}
+                  </span>
+                  <span className="text-xs text-slate-400">/month</span>
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <HardDrive className="w-3.5 h-3.5 text-[#2563EB]" />
+                  {plan.storage}
+                </div>
+
+                <ul className="mt-4 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
+                  {plan.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-[#2563EB] mt-0.5 shrink-0" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <h3 className="text-xl font-bold mb-3">{feat.title}</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{feat.description}</p>
+
+              <Button
+                onClick={onLaunchDashboard}
+                variant={plan.popular ? 'default' : 'outline'}
+                className={`mt-6 w-full rounded-lg h-9 text-xs font-medium ${
+                  plan.popular
+                    ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+                    : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {user ? (plan.current ? 'Open workspace' : 'Explore in workspace') : 'Get started'}
+              </Button>
             </div>
           ))}
         </div>
-      </section>
 
-      {/* Security & AI Assistant Showcase */}
-      <section id="security" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-200/60 dark:border-slate-800/60">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider">
-              <Shield className="w-3.5 h-3.5" /> Military-Grade Security & Privacy
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-              Your Files Stay Completely Protected & Encrypted
-            </h2>
-            <p className="text-slate-600 dark:text-slate-400 text-base leading-relaxed">
-              NimbusVault uses Supabase row-level security policies, isolated user storage buckets, and granular share settings with passcodes and link expiration.
-            </p>
-            <div className="space-y-3 pt-2">
-              {[
-                'Row-Level Security (RLS) on all storage buckets',
-                'Password-protected shareable file download links',
-                'Custom expiration dates on shared files',
-                'Permanent or reversible soft deletion with Trash vault'
-              ].map((item, i) => (
-                <div key={i} className="flex items-center gap-3 text-sm font-semibold">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
+        {/* AI & Privacy subtle strip */}
+        <div className="mt-6 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+            <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] flex items-center justify-center shrink-0">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+            <span>
+              <strong className="font-semibold text-slate-900 dark:text-white">Built-in Nimbus AI Assistant</strong>{' '}
+              — ask questions about your storage, sharing links, and file organization anytime.
+            </span>
           </div>
-
-          <div className="p-8 rounded-3xl bg-gradient-to-br from-slate-900 to-slate-950 text-white border border-slate-800 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl" />
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-lg">
-                <Bot className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold">Nimbus AI Assistant</h3>
-                <p className="text-xs text-indigo-300">Always active in your workspace</p>
-              </div>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-2xl bg-slate-800/80 border border-slate-700/60 text-slate-300">
-                &quot;How do I share my file securely with an expiration date?&quot;
-              </div>
-              <div className="p-3 rounded-2xl bg-indigo-950/80 border border-indigo-800/60 text-indigo-200">
-                ✨ Click the Share icon on any file, toggle &quot;Password Protection&quot;, set an expiration date, and copy your secure share URL!
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Storage Quota Section */}
-      <section id="quota" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-200/60 dark:border-slate-800/60">
-        <div className="text-center max-w-3xl mx-auto mb-12">
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-4">
-            Personal Cloud Vault — Free &amp; Private
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-base">
-            Every account includes 10 GB of private Supabase Storage protected by row-level security policies.
-          </p>
-        </div>
-
-        <div className="max-w-lg mx-auto p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col justify-between">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-orange-500 mb-2">Included Vault</div>
-            <div className="text-4xl font-extrabold mb-4">10 GB <span className="text-base font-normal text-slate-400">/ per user</span></div>
-            <p className="text-xs text-slate-500 mb-6">Built for personal file backups, previews, and protected external sharing.</p>
-            <ul className="space-y-3 text-xs font-medium mb-8">
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Private User-Scoped Storage Bucket (RLS)</li>
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Password &amp; Expiring Share Links</li>
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> In-Browser File Previews &amp; Trash Restore</li>
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Time-Adaptive Gradients &amp; AI Assistant</li>
-            </ul>
-          </div>
-          <Button onClick={onLaunchDashboard} className={`w-full rounded-xl font-bold text-white ${timeTheme.buttonGradient}`}>
-            Launch NimbusVault
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => window.dispatchEvent(new CustomEvent('nimbus:open-chat'))}
+            className="text-xs font-medium text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/40 self-start sm:self-auto"
+          >
+            Try assistant →
           </Button>
         </div>
       </section>
 
-      {/* CTA Bottom Banner */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className={`rounded-3xl p-10 md:p-16 text-center text-white ${timeTheme.buttonGradient} shadow-2xl relative overflow-hidden transition-all duration-1000`}>
-          <div className="relative z-10 max-w-3xl mx-auto space-y-6">
-            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
-              Ready to Experience the Time-Adaptive Cloud Vault?
-            </h2>
-            <p className="text-white/90 text-base sm:text-lg">
-              Organize your files with real-time AI assistance, custom color tagging, and adaptive time gradients.
-            </p>
-            <Button
-              onClick={onLaunchDashboard}
-              size="lg"
-              className="bg-white text-slate-900 hover:bg-slate-100 font-extrabold rounded-2xl h-14 px-8 text-base shadow-2xl transition-all duration-300 gap-2 hover:scale-105"
-            >
-              <span>Launch NimbusVault Free</span>
-              <ArrowRight className="w-5 h-5 text-slate-900" />
-            </Button>
-          </div>
-        </div>
-      </section>
-
       {/* Footer */}
-      <footer className="py-12 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Cloud className="w-4 h-4 text-amber-500" />
-            <span className="font-bold text-slate-700 dark:text-slate-300">NimbusVault</span>
-            <span>© 2026 Nimbus Cloud Inc. All rights reserved.</span>
+      <footer className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+          <div className="flex items-center gap-3">
+            <BrandMark size="sm" />
+            <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+            <span>Your space for what matters.</span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 font-mono">
-              <Clock className="w-3.5 h-3.5" style={{ color: timeTheme.accentColor }} />
-              <span>Current Time: {timeString}</span>
-            </span>
-            <span>•</span>
-            <span className="font-semibold text-slate-700 dark:text-slate-300">Theme: {timeTheme.label}</span>
+          <div className="flex items-center gap-5">
+            <Link href="/login" className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">
+              Sign in
+            </Link>
+            <Link href="/signup" className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">
+              Create account
+            </Link>
+            <a href="#plans" className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">
+              Plans
+            </a>
+            <span>© 2026 NimbusVault</span>
           </div>
         </div>
       </footer>

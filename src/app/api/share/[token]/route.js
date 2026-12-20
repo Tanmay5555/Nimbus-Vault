@@ -1,4 +1,3 @@
-
 import { createAdminClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 
@@ -12,7 +11,15 @@ export async function GET(request, { params }) {
             return NextResponse.json({ error: 'Invalid share token' }, { status: 400 })
         }
 
-        const supabase = createAdminClient()
+        let supabase
+        try {
+            supabase = createAdminClient()
+        } catch {
+            return NextResponse.json(
+                { error: 'Sharing service is not configured on this server.' },
+                { status: 503 }
+            )
+        }
 
         const { data: share, error } = await supabase
             .from('file_shares')

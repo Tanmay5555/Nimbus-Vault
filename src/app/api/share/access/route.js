@@ -1,4 +1,3 @@
-
 import { createAdminClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
@@ -27,7 +26,15 @@ export async function POST(request) {
             )
         }
 
-        const supabase = createAdminClient()
+        let supabase
+        try {
+            supabase = createAdminClient()
+        } catch {
+            return NextResponse.json(
+                { error: 'Sharing service is not configured on this server.' },
+                { status: 503 }
+            )
+        }
 
         const { data: share, error } = await supabase
             .from('file_shares')
@@ -64,6 +71,13 @@ export async function POST(request) {
             .createSignedUrl(share.file_path, 3600, { download: fileName })
 
         if (signedError || !signedData?.signedUrl) {
+            const isMissing =
+                signedError?.statusCode === '404' ||
+                signedError?.status === 404 ||
+                /not found|object not found/i.test(signedError?.message || '')
+            if (isMissing) {
+                return NextResponse.json({ error: 'Shared file no longer exists' }, { status: 404 })
+            }
             console.error('Storage Signed URL Error:', signedError)
             return NextResponse.json({ error: 'Could not generate download link' }, { status: 500 })
         }

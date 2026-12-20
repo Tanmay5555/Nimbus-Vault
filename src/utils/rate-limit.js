@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/utils/supabase/server'
 
 const memoryStore = new Map()
+let warnedFallback = false
 
 function checkMemoryRateLimit(key, maxHits, windowSeconds) {
     const now = Date.now()
@@ -47,7 +48,10 @@ export async function checkRateLimit(key, { maxHits = 30, windowSeconds = 60 } =
             }
         }
     } catch {
-        // Fallback when service role key or RPC is unavailable (e.g., local test env)
+        if (process.env.NODE_ENV === 'production' && !warnedFallback) {
+            warnedFallback = true
+            console.warn('Rate limiter fell back to in-memory store because Supabase admin RPC is unavailable.')
+        }
     }
 
     return checkMemoryRateLimit(key, maxHits, windowSeconds)

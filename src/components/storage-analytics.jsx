@@ -1,30 +1,32 @@
 'use client'
 
 import React from 'react'
-import { 
-  X, HardDrive, Trash2Icon, FileText, Image as ImageIcon, 
-  Video, Music, AlertTriangle, CheckCircle2
+import {
+  X,
+  HardDrive,
+  Trash2Icon,
+  FileText,
+  Image as ImageIcon,
+  Video,
+  Music,
+  AlertTriangle,
+  CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useTimeGradient } from '@/components/providers/time-gradient-provider'
 import { formatFileSize, getFileCategory, STORAGE_QUOTA_BYTES } from '@/utils/format'
 
-export function StorageAnalyticsModal({ 
-  isOpen, 
-  onClose, 
-  files = [], 
-  onEmptyTrash, 
-  onFilterLargeFiles 
+export function StorageAnalyticsModal({
+  isOpen,
+  onClose,
+  files = [],
+  onEmptyTrash,
+  onFilterLargeFiles,
 }) {
-  const { timeTheme } = useTimeGradient()
-
   if (!isOpen) return null
 
   const getSize = (f) => f.size_bytes ?? f.metadata?.size ?? 0
   const totalSize = files.reduce((acc, file) => acc + getSize(file), 0)
-  const totalSizeGB = totalSize / (1024 * 1024 * 1024)
-  const limitGB = 10
-  const usagePercentage = Math.min((totalSizeGB / limitGB) * 100, 100)
+  const usagePercentage = Math.min((totalSize / STORAGE_QUOTA_BYTES) * 100, 100)
 
   const docsFiles = files.filter((f) => getFileCategory(f.name) === 'documents')
   const imgsFiles = files.filter((f) => getFileCategory(f.name) === 'images')
@@ -37,126 +39,134 @@ export function StorageAnalyticsModal({
   const audioSize = audioFiles.reduce((acc, f) => acc + getSize(f), 0)
   const otherSize = Math.max(0, totalSize - (docsSize + imgsSize + vidsSize + audioSize))
 
-  const largeFiles = files.filter(f => getSize(f) > 10 * 1024 * 1024)
+  const largeFiles = files.filter((f) => getSize(f) > 10 * 1024 * 1024)
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fade-in-up">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/25 dark:bg-slate-950/60 backdrop-blur-[2px] animate-fade-in-up">
       <div className="fixed inset-0" onClick={onClose} />
 
-      <div className="relative w-full max-w-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden z-10 text-slate-900 dark:text-slate-100 p-6 space-y-6">
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl overflow-hidden z-10 text-slate-900 dark:text-slate-100 p-6 space-y-5">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-2xl ${timeTheme.badgeBg} border`}>
-              <HardDrive className="w-5 h-5" style={{ color: timeTheme.accentColor }} />
+            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] flex items-center justify-center">
+              <HardDrive className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-extrabold">Vault Storage Analytics</h3>
-              <p className="text-xs text-slate-400">Detailed capacity & cleanup metrics</p>
+              <h3 className="text-base font-semibold">Storage analytics</h3>
+              <p className="text-xs text-slate-400">Capacity breakdown &amp; cleanup tools</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-            <X className="w-5 h-5" />
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Health Score & Total Bar */}
-        <div className={`rounded-2xl p-5 bg-gradient-to-br ${timeTheme.cardGradient} border border-slate-200 dark:border-slate-800 space-y-3`}>
+        {/* Summary Bar */}
+        <div className="rounded-xl p-4 bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-              <span className="font-bold text-sm">Storage Health Score</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              <span className="font-medium text-xs">Storage health</span>
             </div>
-            <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-              98 / 100 Optimal
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
+              Optimal
             </span>
           </div>
 
-          <div className="flex items-end justify-between text-xs pt-1">
-            <span className="text-slate-500 font-medium">Used Capacity</span>
-            <span className="font-bold font-mono text-sm">{formatFileSize(totalSize)} / 10 GB ({Math.round(usagePercentage)}%)</span>
+          <div className="flex items-baseline justify-between text-xs">
+            <span className="text-slate-500">Used capacity</span>
+            <span className="font-semibold tabular-nums">
+              {formatFileSize(totalSize)} / 10 GB ({Math.round(usagePercentage)}%)
+            </span>
           </div>
 
-          {/* Multi-colored storage bar */}
-          <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-3 overflow-hidden flex transition-all duration-500">
-            <div className="bg-blue-500 h-full" style={{ width: `${(docsSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Docs: ${formatFileSize(docsSize)}`} />
-            <div className="bg-emerald-500 h-full" style={{ width: `${(imgsSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Images: ${formatFileSize(imgsSize)}`} />
-            <div className="bg-purple-500 h-full" style={{ width: `${(vidsSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Videos: ${formatFileSize(vidsSize)}`} />
-            <div className="bg-amber-500 h-full" style={{ width: `${(audioSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Audio: ${formatFileSize(audioSize)}`} />
-            <div className="bg-cyan-500 h-full" style={{ width: `${(otherSize / STORAGE_QUOTA_BYTES) * 100}%` }} title={`Other: ${formatFileSize(otherSize)}`} />
+          <div className="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden flex">
+            <div className="bg-[#2563EB] h-full" style={{ width: `${(imgsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
+            <div className="bg-amber-500 h-full" style={{ width: `${(docsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
+            <div className="bg-emerald-500 h-full" style={{ width: `${(vidsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
+            <div className="bg-violet-500 h-full" style={{ width: `${(audioSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
+            <div className="bg-slate-400 h-full" style={{ width: `${(otherSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
           </div>
         </div>
 
-        {/* Detailed Breakdown Grid */}
+        {/* Breakdown Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-blue-500">
-              <FileText className="w-4 h-4" /> Documents
+          <div className="p-3 rounded-xl bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1">
+            <div className="flex items-center gap-1.5 font-medium text-[#2563EB]">
+              <ImageIcon className="w-3.5 h-3.5" /> Images
             </div>
-            <div className="font-semibold text-slate-800 dark:text-slate-200 font-mono text-sm">{formatFileSize(docsSize)}</div>
-            <div className="text-[10px] text-slate-400">{docsFiles.length} files</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatFileSize(imgsSize)}</div>
+            <div className="text-[11px] text-slate-400">{imgsFiles.length} files</div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-emerald-500">
-              <ImageIcon className="w-4 h-4" /> Media Images
+          <div className="p-3 rounded-xl bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1">
+            <div className="flex items-center gap-1.5 font-medium text-amber-600">
+              <FileText className="w-3.5 h-3.5" /> Documents
             </div>
-            <div className="font-semibold text-slate-800 dark:text-slate-200 font-mono text-sm">{formatFileSize(imgsSize)}</div>
-            <div className="text-[10px] text-slate-400">{imgsFiles.length} files</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatFileSize(docsSize)}</div>
+            <div className="text-[11px] text-slate-400">{docsFiles.length} files</div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-purple-500">
-              <Video className="w-4 h-4" /> Video Files
+          <div className="p-3 rounded-xl bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1">
+            <div className="flex items-center gap-1.5 font-medium text-emerald-600">
+              <Video className="w-3.5 h-3.5" /> Videos
             </div>
-            <div className="font-semibold text-slate-800 dark:text-slate-200 font-mono text-sm">{formatFileSize(vidsSize)}</div>
-            <div className="text-[10px] text-slate-400">{vidsFiles.length} files</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatFileSize(vidsSize)}</div>
+            <div className="text-[11px] text-slate-400">{vidsFiles.length} files</div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-amber-500">
-              <Music className="w-4 h-4" /> Audio Track
+          <div className="p-3 rounded-xl bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1">
+            <div className="flex items-center gap-1.5 font-medium text-violet-600">
+              <Music className="w-3.5 h-3.5" /> Audio
             </div>
-            <div className="font-semibold text-slate-800 dark:text-slate-200 font-mono text-sm">{formatFileSize(audioSize)}</div>
-            <div className="text-[10px] text-slate-400">{audioFiles.length} files</div>
+            <div className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatFileSize(audioSize)}</div>
+            <div className="text-[11px] text-slate-400">{audioFiles.length} files</div>
           </div>
         </div>
 
-        {/* Storage Clean-up Recommendations */}
-        <div className="space-y-3 pt-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Vault Optimization Actions</h4>
+        {/* Optimization Actions */}
+        <div className="space-y-2.5 pt-1">
+          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cleanup actions</h4>
           <div className="space-y-2">
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <Trash2Icon className="w-4 h-4 text-rose-500" />
                 <div>
-                  <div className="text-xs font-bold">Empty Trash Vault</div>
-                  <div className="text-[10px] text-slate-400">Permanently purge deleted files to free space</div>
+                  <div className="text-xs font-medium">Empty Trash</div>
+                  <div className="text-[11px] text-slate-400">Permanently remove deleted files</div>
                 </div>
               </div>
-              <Button size="sm" variant="outline" onClick={onEmptyTrash} className="text-xs rounded-xl font-semibold border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onEmptyTrash}
+                className="text-xs rounded-lg font-medium border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 h-8"
+              >
                 Purge Trash
               </Button>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-[#F7F8FA] dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
                 <div>
-                  <div className="text-xs font-bold">Large Files (&gt; 10 MB)</div>
-                  <div className="text-[10px] text-slate-400">{largeFiles.length} large files found in your vault</div>
+                  <div className="text-xs font-medium">Large files (&gt; 10 MB)</div>
+                  <div className="text-[11px] text-slate-400">{largeFiles.length} large files in your vault</div>
                 </div>
               </div>
-              <Button size="sm" variant="outline" onClick={onFilterLargeFiles} className="text-xs rounded-xl font-semibold">
-                Filter Large
+              <Button size="sm" variant="outline" onClick={onFilterLargeFiles} className="text-xs rounded-lg font-medium h-8">
+                Filter large
               </Button>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-          <Button onClick={onClose} className={`${timeTheme.buttonGradient} text-white font-bold rounded-xl px-6 text-xs`}>
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+          <Button onClick={onClose} className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-medium rounded-lg px-5 h-9 text-xs">
             Done
           </Button>
         </div>

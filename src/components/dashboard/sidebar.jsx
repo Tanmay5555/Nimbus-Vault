@@ -1,158 +1,277 @@
 'use client'
 
 import {
-    Cloud,
-    CloudUpload,
-    Home,
+    LayoutDashboard,
     FolderIcon,
     Star,
     Clock,
     Trash2Icon,
-    HardDrive,
-    Settings,
+    CreditCard,
+    Plus,
+    FileText,
     X,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
 import { formatFileSize, STORAGE_QUOTA_BYTES } from '@/utils/format'
+import { BrandMark } from '@/components/brand-mark'
 
 export function DashboardSidebar({
+    user,
     view,
     setView,
     setCurrentPath,
+    selectedCategory,
+    setSelectedCategory,
+    folders = [],
+    starredFiles = [],
     isMobileOpen,
     setIsMobileOpen,
-    uploading,
     fileInputRef,
     onUploadChange,
-    timeTheme,
+    uploading,
     storageSummary,
-    onOpenAnalytics,
+    onOpenCreateFolder,
+    onSelectStarredFile,
     onOpenProfile,
 }) {
-    const { totalSize, usagePercentage, docsSize, imgsSize, vidsSize, audioSize } = storageSummary
+    const { totalSize, usagePercentage } = storageSummary
 
     const navItems = [
-        { id: 'home', label: 'Home Landing', icon: Home, iconClass: '', customColor: timeTheme.accentColor, resetPath: false },
-        { id: 'files', label: 'My Files', icon: FolderIcon, iconClass: 'text-orange-500', resetPath: true },
-        { id: 'starred', label: 'Starred', icon: Star, iconClass: 'text-amber-500', resetPath: true },
-        { id: 'recent', label: 'Recent', icon: Clock, iconClass: 'text-purple-500', resetPath: true },
-        { id: 'trash', label: 'Trash', icon: Trash2Icon, iconClass: 'text-rose-500', resetPath: true },
+        { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, resetPath: true },
+        { id: 'files', label: 'My files', icon: FolderIcon, resetPath: true },
+        { id: 'starred', label: 'Starred', icon: Star, resetPath: true },
+        { id: 'recent', label: 'Recent', icon: Clock, resetPath: true },
+        { id: 'trash', label: 'Trash', icon: Trash2Icon, resetPath: true },
+        { id: 'plans', label: 'Plan & billing', icon: CreditCard, resetPath: true },
     ]
+
+    const categoryItems = [
+        { id: 'images', label: 'Images', dot: 'bg-[#2563EB]' },
+        { id: 'documents', label: 'Documents', dot: 'bg-amber-500' },
+        { id: 'videos', label: 'Videos', dot: 'bg-emerald-500' },
+        { id: 'audio', label: 'Audio', dot: 'bg-violet-500' },
+    ]
+
+    const fullName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User'
+    const initials = fullName
+        .split(/\s+/)
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
 
     return (
         <aside
             className={cn(
-                'fixed lg:static inset-y-0 left-0 w-64 border-r border-slate-200 dark:border-slate-800 flex flex-col bg-white dark:bg-slate-900 flex-shrink-0 z-50 transition-transform duration-300',
+                'fixed lg:static inset-y-0 left-0 w-60 border-r border-slate-200/80 dark:border-slate-800 flex flex-col bg-white dark:bg-slate-900 flex-shrink-0 z-50 transition-transform duration-300',
                 isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
             )}
         >
-            <div className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                    <div className="bg-gradient-to-tr from-orange-500 to-amber-500 p-2 rounded-xl text-white shadow-md">
-                        <Cloud className="w-6 h-6" />
-                    </div>
-                    <span className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                        NimbusVault
-                    </span>
-                </div>
+            {/* Brand Header */}
+            <div className="h-14 px-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 shrink-0">
                 <button
-                    className="lg:hidden text-slate-400 hover:text-slate-600"
-                    onClick={() => setIsMobileOpen(false)}
+                    onClick={() => {
+                        setView('overview')
+                        setCurrentPath([])
+                        setIsMobileOpen(false)
+                    }}
+                    className="focus:outline-none"
                 >
-                    <X className="w-5 h-5" />
+                    <BrandMark />
+                </button>
+                <button
+                    className="lg:hidden p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    onClick={() => setIsMobileOpen(false)}
+                    aria-label="Close sidebar"
+                >
+                    <X className="w-4 h-4" />
                 </button>
             </div>
 
-            <div className="px-6 mb-6">
-                <Button
-                    className={cn(
-                        'w-full text-white shadow-lg hover:shadow-xl transition-all h-12 text-sm font-bold rounded-xl gap-2',
-                        timeTheme.buttonGradient,
-                        timeTheme.buttonHover
+            {/* Hidden Global Upload Input */}
+            <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={onUploadChange}
+                disabled={uploading}
+            />
+
+            {/* Scrollable Navigation */}
+            <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+                {/* Main Nav */}
+                <nav className="space-y-0.5">
+                    {navItems.map((item) => {
+                        const IconComponent = item.icon
+                        const isActive = view === item.id
+                        return (
+                            <button
+                                key={item.id}
+                                onClick={() => {
+                                    setView(item.id)
+                                    if (item.resetPath) setCurrentPath([])
+                                    if (item.id !== 'files') setSelectedCategory('all')
+                                    setIsMobileOpen(false)
+                                }}
+                                className={cn(
+                                    'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors text-left',
+                                    isActive
+                                        ? 'bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400'
+                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                                )}
+                            >
+                                <IconComponent className="w-4 h-4 shrink-0" />
+                                <span>{item.label}</span>
+                            </button>
+                        )
+                    })}
+                </nav>
+
+                {/* Folders Section */}
+                <div>
+                    <div className="px-3 mb-1.5 flex items-center justify-between">
+                        <span className="text-[10px] font-semibold tracking-[0.12em] uppercase text-slate-400">
+                            Folders
+                        </span>
+                        <button
+                            onClick={onOpenCreateFolder}
+                            className="p-0.5 rounded text-slate-400 hover:text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                            title="Create a folder"
+                        >
+                            <Plus className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                    {folders.length > 0 ? (
+                        <div className="space-y-0.5">
+                            {folders.slice(0, 5).map((folder) => (
+                                <button
+                                    key={folder.name}
+                                    onClick={() => {
+                                        setView('files')
+                                        setCurrentPath([folder.name])
+                                        setIsMobileOpen(false)
+                                    }}
+                                    className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[12px] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
+                                >
+                                    <span className="flex items-center gap-2 truncate">
+                                        <FolderIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                        <span className="truncate">{folder.name}</span>
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    ) : (
+                        <button
+                            onClick={onOpenCreateFolder}
+                            className="w-full px-3 py-1.5 text-left text-[11px] text-slate-400 hover:text-[#2563EB] transition-colors"
+                        >
+                            + New folder
+                        </button>
                     )}
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
-                >
-                    <CloudUpload className="w-5 h-5" />
-                    {uploading ? 'Uploading...' : 'Upload Files'}
-                </Button>
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    className="hidden"
-                    onChange={onUploadChange}
-                    disabled={uploading}
-                />
+                </div>
+
+                {/* Starred Quick Access */}
+                {starredFiles.length > 0 && (
+                    <div>
+                        <div className="px-3 mb-1.5">
+                            <span className="text-[10px] font-semibold tracking-[0.12em] uppercase text-slate-400">
+                                Starred
+                            </span>
+                        </div>
+                        <div className="space-y-0.5">
+                            {starredFiles.slice(0, 4).map((item) => (
+                                <button
+                                    key={item.path || item.name}
+                                    onClick={() => {
+                                        if (onSelectStarredFile) onSelectStarredFile(item)
+                                        setIsMobileOpen(false)
+                                    }}
+                                    className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100 transition-colors text-left"
+                                >
+                                    <FileText className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                    <span className="truncate">{item.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Categories */}
+                <div>
+                    <div className="px-3 mb-1.5">
+                        <span className="text-[10px] font-semibold tracking-[0.12em] uppercase text-slate-400">
+                            Categories
+                        </span>
+                    </div>
+                    <div className="space-y-0.5">
+                        {categoryItems.map((cat) => {
+                            const isCatActive = view === 'files' && selectedCategory === cat.id
+                            return (
+                                <button
+                                    key={cat.id}
+                                    onClick={() => {
+                                        setView('files')
+                                        setCurrentPath([])
+                                        setSelectedCategory(cat.id)
+                                        setIsMobileOpen(false)
+                                    }}
+                                    className={cn(
+                                        'w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[12px] transition-colors text-left',
+                                        isCatActive
+                                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-medium'
+                                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                                    )}
+                                >
+                                    <span className={cn('w-2 h-2 rounded-full shrink-0', cat.dot)} />
+                                    <span>{cat.label}</span>
+                                </button>
+                            )
+                        })}
+                    </div>
+                </div>
             </div>
 
-            <nav className="flex-1 px-4 space-y-1.5 overflow-y-auto">
-                {navItems.map((item) => {
-                    const IconComponent = item.icon
-                    return (
-                        <Button
-                            key={item.id}
-                            variant="ghost"
-                            className={cn(
-                                'w-full justify-start gap-3 font-semibold rounded-xl h-11',
-                                view === item.id
-                                    ? 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            )}
+            {/* Bottom Storage & User Footer */}
+            <div className="border-t border-slate-100 dark:border-slate-800 p-4 space-y-4 bg-white dark:bg-slate-900 shrink-0">
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-700 dark:text-slate-200">Storage</span>
+                        <button
                             onClick={() => {
-                                setView(item.id)
-                                if (item.resetPath) setCurrentPath([])
+                                setView('plans')
                                 setIsMobileOpen(false)
                             }}
+                            className="text-[11px] font-medium text-[#2563EB] hover:underline"
                         >
-                            <IconComponent
-                                className={cn('w-5 h-5', item.iconClass)}
-                                style={item.customColor ? { color: item.customColor } : undefined}
-                            />
-                            {item.label}
-                        </Button>
-                    )
-                })}
-            </nav>
-
-            <div
-                onClick={onOpenAnalytics}
-                className="p-6 border-t border-slate-200 dark:border-slate-800 mt-auto bg-slate-50/50 dark:bg-slate-950/50 cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800/40 transition-colors"
-            >
-                <div className="flex items-center gap-2 mb-2 text-slate-800 dark:text-slate-200 font-bold text-sm">
-                    <HardDrive className="w-4 h-4 text-orange-500" />
-                    <span>Storage Analytics</span>
-                    <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 font-medium">
-                        {formatFileSize(totalSize)} / 10 GB ({Math.round(usagePercentage)}%)
-                    </span>
+                            Manage plan
+                        </button>
+                    </div>
+                    <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                        <div
+                            className="bg-[#2563EB] h-1.5 rounded-full transition-all duration-500"
+                            style={{ width: `${Math.max(usagePercentage, totalSize > 0 ? 2 : 0)}%` }}
+                        />
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                        {formatFileSize(totalSize)} of {formatFileSize(STORAGE_QUOTA_BYTES)}
+                    </p>
                 </div>
 
-                <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2.5 mb-3 overflow-hidden flex transition-all duration-500">
-                    <div className="bg-blue-500 h-2.5 transition-all duration-500" style={{ width: `${(docsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-                    <div className="bg-emerald-500 h-2.5 transition-all duration-500" style={{ width: `${(imgsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-                    <div className="bg-purple-500 h-2.5 transition-all duration-500" style={{ width: `${(vidsSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-                    <div className="bg-amber-500 h-2.5 transition-all duration-500" style={{ width: `${(audioSize / STORAGE_QUOTA_BYTES) * 100}%` }} />
-                </div>
-
-                <div className="grid grid-cols-2 gap-y-1.5 gap-x-2 text-[11px] text-slate-500 dark:text-slate-400 mb-4">
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500" />Docs: {formatFileSize(docsSize)}</div>
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Imgs: {formatFileSize(imgsSize)}</div>
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-purple-500" />Vids: {formatFileSize(vidsSize)}</div>
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" />Audio: {formatFileSize(audioSize)}</div>
-                </div>
-
-                <Button
-                    variant="outline"
-                    className="w-full justify-start gap-2.5 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
-                    onClick={(e) => {
-                        e.stopPropagation()
-                        onOpenProfile()
-                    }}
+                <button
+                    onClick={onOpenProfile}
+                    className="w-full flex items-center gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 text-left hover:opacity-80 transition-opacity"
                 >
-                    <Settings className="w-4 h-4 text-slate-400" />
-                    Profile &amp; Security
-                </Button>
+                    <div className="w-8 h-8 rounded-full bg-[#2563EB] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                        {initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {fullName}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">{user?.email}</p>
+                    </div>
+                </button>
             </div>
         </aside>
     )

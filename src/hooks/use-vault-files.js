@@ -2,7 +2,16 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
-import { sanitizeSegment, validateUploadFile } from '@/utils/validation'
+import { sanitizeSegment, validateFileName, validateUploadFile } from '@/utils/validation'
+
+function escapeLikePattern(value) {
+    return value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+}
+
+function isAlreadyExistsError(error) {
+    const msg = error?.message || ''
+    return error?.statusCode === '409' || error?.status === 409 || /already exists/i.test(msg)
+}
 
 async function readAllDirectoryEntries(dirReader) {
     const entries = []
@@ -42,6 +51,19 @@ async function scanEntry(entry) {
     return []
 }
 
+function mapVaultItemToFile(item) {
+    return {
+        id: item.id,
+        name: item.name,
+        fullPath: item.path,
+        created_at: item.created_at,
+        metadata: {
+            size: item.size_bytes ?? 0,
+            mimetype: item.mime_type ?? null,
+        },
+    }
+}
+
 export function useVaultFiles({ view, addToast }) {
     const [supabase] = useState(() => createClient())
     const [user, setUser] = useState(null)
@@ -53,7 +75,11 @@ export function useVaultFiles({ view, addToast }) {
     const [uploading, setUploading] = useState(false)
 
     const getObjectPath = useCallback(
-        (fileName, targetUserId = user?.id) => {
+        (fileOrName, targetUserId = user?.id) => {
+            if (fileOrName && typeof fileOrName === 'object' && fileOrName.fullPath) {
+                return fileOrName.fullPath
+            }
+            const fileName = typeof fileOrName === 'string' ? fileOrName : fileOrName?.name || ''
             if (!targetUserId) return fileName
             if (view === 'trash') return `${targetUserId}/.trash/${fileName}`
             const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
@@ -90,6 +116,28 @@ export function useVaultFiles({ view, addToast }) {
 
     const fetchFiles = useCallback(
         async (userId, path) => {
+            if (view === 'starred' || view === 'recent') {
+                const metadataResult = await syncVaultMetadata(userId)
+                if (view === 'starred') {
+                    const starredList = metadataResult.active
+                        .filter((item) => Boolean(item.is_starred))
+                        .sort((a, b) => a.name.localeCompare(b.name))
+                        .map(mapVaultItemToFile)
+                    setFolders([])
+                    setFiles(starredList)
+                    return
+                }
+
+                if (metadataResult.active.length > 0) {
+                    const recentList = [...metadataResult.active]
+                        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                        .map(mapVaultItemToFile)
+                    setFolders([])
+                    setFiles(recentList)
+                    return
+                }
+            }
+
             let pathString = path.length > 0 ? `${userId}/${path.join('/')}/` : `${userId}/`
             if (view === 'trash') {
                 pathString = `${userId}/.trash/`
@@ -116,13 +164,16 @@ export function useVaultFiles({ view, addToast }) {
                 let foldersList = data.filter(
                     (item) => !item.metadata && item.name !== '.trash' && item.name !== 'avatars'
                 )
-                let filesList = data.filter(
-                    (item) => item.metadata && item.name !== '.emptyFolderPlaceholder'
-                )
+                let filesList = data
+                    .filter((item) => item.metadata && item.name !== '.emptyFolderPlaceholder')
+                    .map((item) => ({
+                        ...item,
+                        fullPath: `${pathString}${item.name}`,
+                    }))
 
                 if (view === 'starred') {
                     const byPath = metadataResult.byPath
-                    filesList = filesList.filter((f) => Boolean(byPath[`${pathString}${f.name}`]?.is_starred))
+                    filesList = filesList.filter((f) => Boolean(byPath[f.fullPath]?.is_starred))
                     foldersList = []
                 }
 
@@ -134,21 +185,36 @@ export function useVaultFiles({ view, addToast }) {
     )
 
     useEffect(() => {
+        let cancelled = false
         const loadUser = async () => {
-            const { data: { user: activeUser } } = await supabase.auth.getUser()
-            if (activeUser) {
-                setUser(activeUser)
-                fetchFiles(activeUser.id, currentPath)
+            try {
+                const { data: { user: activeUser }, error } = await supabase.auth.getUser()
+                if (cancelled) return
+                if (error && !/Auth session missing/i.test(error.message || '')) {
+                    addToast(`Session check failed: ${error.message}`, 'error')
+                }
+                if (activeUser) {
+                    setUser(activeUser)
+                    await fetchFiles(activeUser.id, currentPath)
+                }
+            } catch {
+                if (!cancelled) {
+                    addToast('Unable to reach authentication server. Please check your connection.', 'error')
+                }
             }
         }
         loadUser()
-    }, [supabase, currentPath, fetchFiles])
+        return () => {
+            cancelled = true
+        }
+    }, [supabase, currentPath, fetchFiles, addToast])
 
-    const upsertVaultItem = async (fileName, patch, targetUserId = user?.id) => {
+    const upsertVaultItem = async (fileOrName, patch, targetUserId = user?.id) => {
         if (!targetUserId) return false
-        const fullPath = getObjectPath(fileName, targetUserId)
+        const fullPath = getObjectPath(fileOrName, targetUserId)
+        const fileName = typeof fileOrName === 'string' ? fileOrName : fileOrName?.name || fullPath.split('/').pop()
         const existing = vaultItemsByPath[fullPath] || {}
-        const matchingFile = files.find((f) => f.name === fileName)
+        const matchingFile = files.find((f) => getObjectPath(f, targetUserId) === fullPath || f.name === fileName)
 
         const payload = {
             user_id: targetUserId,
@@ -213,11 +279,15 @@ export function useVaultFiles({ view, addToast }) {
             .upload(filePath, file)
 
         if (uploadError) {
-            addToast(`Error uploading ${validation.fileName}: ${uploadError.message || 'Upload failed'}`, 'error')
+            if (isAlreadyExistsError(uploadError)) {
+                addToast(`"${validation.fileName}" already exists in this folder.`, 'error')
+            } else {
+                addToast(`Error uploading ${validation.fileName}: ${uploadError.message || 'Upload failed'}`, 'error')
+            }
             return false
         }
 
-        await supabase.from('vault_items').upsert(
+        const { error: metaError } = await supabase.from('vault_items').upsert(
             {
                 user_id: user.id,
                 path: filePath,
@@ -230,6 +300,12 @@ export function useVaultFiles({ view, addToast }) {
             { onConflict: 'user_id,path' }
         )
 
+        if (metaError) {
+            await supabase.storage.from('files').remove([filePath])
+            addToast(`Upload aborted: could not record metadata (${metaError.message})`, 'error')
+            return false
+        }
+
         addToast(`Uploaded ${validation.fileName}`, 'success')
         return true
     }
@@ -237,42 +313,59 @@ export function useVaultFiles({ view, addToast }) {
     const uploadFileList = async (fileList) => {
         if (!user?.id || !fileList || fileList.length === 0) return
         setUploading(true)
-        for (const file of fileList) {
-            await processUpload(file)
+        try {
+            for (const file of fileList) {
+                await processUpload(file)
+            }
+            await fetchFiles(user.id, currentPath)
+        } finally {
+            setUploading(false)
         }
-        setUploading(false)
-        fetchFiles(user.id, currentPath)
     }
 
-    const uploadDroppedItems = async (items) => {
-        if (!user?.id || !items) return
+    const uploadDroppedItems = async (items, fallbackFiles = null) => {
+        if (!user?.id) return
         setUploading(true)
-        const queue = []
+        try {
+            const queue = []
 
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i]
-            if (item.kind === 'file') {
-                const entry = item.webkitGetAsEntry?.()
-                if (entry) {
-                    const scanned = await scanEntry(entry)
-                    queue.push(...scanned)
+            if (items && items.length > 0) {
+                for (let i = 0; i < items.length; i++) {
+                    const item = items[i]
+                    if (item.kind === 'file') {
+                        const entry = item.webkitGetAsEntry?.()
+                        if (entry) {
+                            const scanned = await scanEntry(entry)
+                            queue.push(...scanned)
+                        } else {
+                            const rawFile = item.getAsFile?.()
+                            if (rawFile) queue.push({ file: rawFile, path: '' })
+                        }
+                    }
+                }
+            } else if (fallbackFiles && fallbackFiles.length > 0) {
+                for (const file of fallbackFiles) {
+                    queue.push({ file, path: '' })
                 }
             }
-        }
 
-        addToast(`Uploading ${queue.length} files...`, 'info')
-        let successCount = 0
-        for (const item of queue) {
-            const ok = await processUpload(item.file, item.path)
-            if (ok) successCount += 1
-        }
+            if (queue.length === 0) return
 
-        setUploading(false)
-        fetchFiles(user.id, currentPath)
-        if (successCount === queue.length && queue.length > 0) {
-            addToast('All files uploaded successfully!', 'success')
-        } else if (successCount > 0) {
-            addToast(`Uploaded ${successCount} of ${queue.length} files.`, 'info')
+            addToast(`Uploading ${queue.length} file${queue.length > 1 ? 's' : ''}...`, 'info')
+            let successCount = 0
+            for (const item of queue) {
+                const ok = await processUpload(item.file, item.path)
+                if (ok) successCount += 1
+            }
+
+            await fetchFiles(user.id, currentPath)
+            if (successCount === queue.length && queue.length > 0) {
+                addToast('All files uploaded successfully!', 'success')
+            } else if (successCount > 0) {
+                addToast(`Uploaded ${successCount} of ${queue.length} files.`, 'info')
+            }
+        } finally {
+            setUploading(false)
         }
     }
 
@@ -290,20 +383,26 @@ export function useVaultFiles({ view, addToast }) {
 
         const { error } = await supabase.storage.from('files').upload(filePath, dummyFile)
         if (error) {
-            addToast(`Error creating folder: ${error.message}`, 'error')
+            if (isAlreadyExistsError(error)) {
+                addToast(`A folder named "${folderCheck.value}" already exists here.`, 'error')
+            } else {
+                addToast(`Error creating folder: ${error.message}`, 'error')
+            }
             return false
         }
 
         addToast('Folder created successfully!', 'success')
-        fetchFiles(user.id, currentPath)
+        await fetchFiles(user.id, currentPath)
         return true
     }
 
-    const downloadFile = async (fileName) => {
+    const downloadFile = async (fileOrName) => {
         if (!user?.id) return
+        const objectPath = getObjectPath(fileOrName)
+        const fileName = typeof fileOrName === 'string' ? fileOrName : fileOrName?.name || objectPath.split('/').pop()
         const { data, error } = await supabase.storage
             .from('files')
-            .download(getObjectPath(fileName))
+            .download(objectPath)
 
         if (error) {
             addToast(`Download error: ${error.message}`, 'error')
@@ -321,8 +420,9 @@ export function useVaultFiles({ view, addToast }) {
         addToast(`Downloading ${fileName}`, 'info')
     }
 
-    const deleteFile = async (fileName) => {
+    const deleteFile = async (fileOrName) => {
         if (!user?.id) return false
+        const fileName = typeof fileOrName === 'string' ? fileOrName : fileOrName?.name || ''
         if (view === 'trash') {
             const trashPath = `${user.id}/.trash/${fileName}`
             const { error } = await supabase.storage.from('files').remove([trashPath])
@@ -332,18 +432,18 @@ export function useVaultFiles({ view, addToast }) {
             }
             await supabase.from('vault_items').delete().eq('user_id', user.id).eq('path', trashPath)
             addToast(`Permanently deleted ${fileName}`, 'info')
-            fetchFiles(user.id, [])
+            await fetchFiles(user.id, [])
             return true
         }
 
-        const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
-        const originalPath = `${user.id}/${pathString}${fileName}`
-        const trashFileName = `${Date.now()}-${fileName}`
+        const originalPath = getObjectPath(fileOrName)
+        const baseName = originalPath.split('/').pop() || fileName
+        const trashFileName = `${Date.now()}-${baseName}`
         const trashPath = `${user.id}/.trash/${trashFileName}`
 
         const { error } = await supabase.storage.from('files').move(originalPath, trashPath)
         if (error) {
-            addToast(`Error moving ${fileName} to Trash`, 'error')
+            addToast(`Error moving ${baseName} to Trash`, 'error')
             return false
         }
 
@@ -360,7 +460,7 @@ export function useVaultFiles({ view, addToast }) {
                 })
                 .eq('id', existing.id)
         } else {
-            const matchingFile = files.find((f) => f.name === fileName)
+            const matchingFile = files.find((f) => getObjectPath(f) === originalPath || f.name === baseName)
             await supabase.from('vault_items').upsert(
                 {
                     user_id: user.id,
@@ -376,8 +476,10 @@ export function useVaultFiles({ view, addToast }) {
             )
         }
 
-        addToast(`Moved ${fileName} to Trash`, 'info')
-        fetchFiles(user.id, currentPath)
+        await supabase.from('file_shares').delete().eq('user_id', user.id).eq('file_path', originalPath)
+
+        addToast(`Moved ${baseName} to Trash`, 'info')
+        await fetchFiles(user.id, currentPath)
         return true
     }
 
@@ -390,7 +492,11 @@ export function useVaultFiles({ view, addToast }) {
 
         const { error } = await supabase.storage.from('files').move(trashPath, restorePath)
         if (error) {
-            addToast(`Failed to restore ${fileName}`, 'error')
+            if (isAlreadyExistsError(error)) {
+                addToast('A file with that name already exists at the original location.', 'error')
+            } else {
+                addToast(`Failed to restore ${fileName}`, 'error')
+            }
             return
         }
 
@@ -408,7 +514,7 @@ export function useVaultFiles({ view, addToast }) {
         }
 
         addToast(`Restored ${restorePath.split('/').pop()}`, 'success')
-        fetchFiles(user.id, [])
+        await fetchFiles(user.id, [])
     }
 
     const emptyTrash = async () => {
@@ -444,112 +550,163 @@ export function useVaultFiles({ view, addToast }) {
             .eq('is_trashed', true)
 
         addToast(`Permanently purged ${paths.length} file(s) from Trash`, 'success')
-        fetchFiles(user.id, currentPath)
+        await fetchFiles(user.id, currentPath)
         return true
     }
 
     const collectFolderPaths = async (prefix) => {
-        const { data, error } = await supabase.storage.from('files').list(prefix, { limit: 1000 })
-        if (error || !data) return []
         const paths = []
-        for (const item of data) {
-            const itemPath = `${prefix}${item.name}`
-            if (item.metadata) {
-                paths.push(itemPath)
-            } else {
-                const nested = await collectFolderPaths(`${itemPath}/`)
-                paths.push(...nested)
+        let offset = 0
+        const limit = 1000
+
+        while (true) {
+            const { data, error } = await supabase.storage.from('files').list(prefix, { limit, offset })
+            if (error) {
+                return { paths: [], error }
             }
+            if (!data || data.length === 0) break
+
+            for (const item of data) {
+                const itemPath = `${prefix}${item.name}`
+                if (item.metadata) {
+                    paths.push(itemPath)
+                } else {
+                    const nested = await collectFolderPaths(`${itemPath}/`)
+                    if (nested.error) return nested
+                    paths.push(...nested.paths)
+                }
+            }
+
+            if (data.length < limit) break
+            offset += limit
         }
-        return paths
+
+        return { paths, error: null }
     }
 
     const deleteFolder = async (folderName) => {
         if (!user?.id) return
         const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
         const folderPrefix = `${user.id}/${pathString}${folderName}/`
-        const objectPaths = await collectFolderPaths(folderPrefix)
+        const { paths: objectPaths, error: scanError } = await collectFolderPaths(folderPrefix)
+
+        if (scanError) {
+            addToast(`Failed to inspect folder ${folderName}: ${scanError.message}`, 'error')
+            return
+        }
 
         if (objectPaths.length > 0) {
             const { error } = await supabase.storage.from('files').remove(objectPaths)
             if (error) {
-                addToast(`Failed to delete folder ${folderName}`, 'error')
+                addToast(`Failed to delete folder ${folderName}: ${error.message}`, 'error')
                 return
             }
         }
 
-        await supabase
+        const escapedPrefix = escapeLikePattern(folderPrefix)
+        const { error: metaDeleteErr } = await supabase
             .from('vault_items')
             .delete()
             .eq('user_id', user.id)
-            .like('path', `${folderPrefix}%`)
+            .like('path', `${escapedPrefix}%`)
+
+        if (metaDeleteErr) {
+            addToast(`Folder files removed, but metadata cleanup failed: ${metaDeleteErr.message}`, 'error')
+        }
+
+        await supabase
+            .from('file_shares')
+            .delete()
+            .eq('user_id', user.id)
+            .like('file_path', `${escapedPrefix}%`)
 
         addToast(`Deleted folder ${folderName}`, 'info')
-        fetchFiles(user.id, currentPath)
+        await fetchFiles(user.id, currentPath)
     }
 
-    const renameFile = async (oldName, newName) => {
+    const renameFile = async (fileOrOldName, newName) => {
         if (!user?.id) return null
-        const check = sanitizeSegment(newName)
+        const check = validateFileName(newName)
         if (!check.valid) {
             addToast(check.error, 'error')
             return null
         }
 
-        const pathString = currentPath.length > 0 ? `${currentPath.join('/')}/` : ''
-        const oldPath = `${user.id}/${pathString}${oldName}`
-        const newPath = `${user.id}/${pathString}${check.value}`
+        const oldPath = getObjectPath(fileOrOldName)
+        const oldName = typeof fileOrOldName === 'string' ? fileOrOldName : fileOrOldName?.name || oldPath.split('/').pop()
+        const parentPrefix = oldPath.slice(0, oldPath.lastIndexOf('/') + 1)
+        const newPath = `${parentPrefix}${check.fileName}`
+
+        if (oldPath === newPath) {
+            return check.fileName
+        }
 
         const { error } = await supabase.storage.from('files').move(oldPath, newPath)
         if (error) {
-            addToast(`Failed to rename ${oldName}: ${error.message}`, 'error')
+            if (isAlreadyExistsError(error)) {
+                addToast(`A file named "${check.fileName}" already exists here.`, 'error')
+            } else {
+                addToast(`Failed to rename ${oldName}: ${error.message}`, 'error')
+            }
             return null
         }
 
         const existing = vaultItemsByPath[oldPath]
         if (existing) {
-            await supabase
+            const { error: updateErr } = await supabase
                 .from('vault_items')
-                .update({ path: newPath, name: check.value })
+                .update({ path: newPath, name: check.fileName })
                 .eq('id', existing.id)
+            if (updateErr) {
+                addToast(`Renamed file, but failed to sync metadata: ${updateErr.message}`, 'error')
+            }
         }
 
-        addToast(`Renamed ${oldName} to ${check.value}`, 'success')
-        fetchFiles(user.id, currentPath)
-        return check.value
+        await supabase
+            .from('file_shares')
+            .update({ file_path: newPath })
+            .eq('user_id', user.id)
+            .eq('file_path', oldPath)
+
+        addToast(`Renamed ${oldName} to ${check.fileName}`, 'success')
+        await fetchFiles(user.id, currentPath)
+        return check.fileName
     }
 
-    const toggleStar = async (fileName) => {
-        const fullPath = getObjectPath(fileName)
+    const toggleStar = async (fileOrName) => {
+        const fullPath = getObjectPath(fileOrName)
+        const fileName = typeof fileOrName === 'string' ? fileOrName : fileOrName?.name || fullPath.split('/').pop()
         const nextStarred = !Boolean(vaultItemsByPath[fullPath]?.is_starred)
-        const ok = await upsertVaultItem(fileName, { is_starred: nextStarred })
+        const ok = await upsertVaultItem(fileOrName, { is_starred: nextStarred })
         if (ok) {
             addToast(nextStarred ? `Starred ${fileName}` : `Unstarred ${fileName}`, 'info')
         }
     }
 
-    const setFileTag = async (fileName, tagLabel) => {
-        const fullPath = getObjectPath(fileName)
+    const setFileTag = async (fileOrName, tagLabel) => {
+        const fullPath = getObjectPath(fileOrName)
+        const fileName = typeof fileOrName === 'string' ? fileOrName : fileOrName?.name || fullPath.split('/').pop()
         const currentTag = vaultItemsByPath[fullPath]?.tag || null
         const nextTag = currentTag === tagLabel ? null : tagLabel
-        const ok = await upsertVaultItem(fileName, { tag: nextTag })
+        const ok = await upsertVaultItem(fileOrName, { tag: nextTag })
         if (ok) {
             addToast(nextTag ? `Tagged ${fileName} as ${nextTag}` : `Removed tag from ${fileName}`, 'info')
         }
     }
 
-    const batchStar = async (fileNames) => {
-        for (const fileName of fileNames) {
-            await upsertVaultItem(fileName, { is_starred: true })
+    const batchStar = async (selectedFileObjectsOrNames) => {
+        for (const item of selectedFileObjectsOrNames) {
+            await upsertVaultItem(item, { is_starred: true })
         }
-        addToast(`Starred ${fileNames.length} files`, 'success')
+        addToast(`Starred ${selectedFileObjectsOrNames.length} files`, 'success')
     }
 
-    const getSignedPreviewUrl = async (fileName) => {
-        if (!user?.id || !fileName) return null
+    const getSignedPreviewUrl = async (fileOrName) => {
+        if (!user?.id || !fileOrName) return null
+        const objectPath = getObjectPath(fileOrName)
         const { data } = await supabase.storage
             .from('files')
-            .createSignedUrl(getObjectPath(fileName), 300)
+            .createSignedUrl(objectPath, 300)
         return data?.signedUrl || null
     }
 

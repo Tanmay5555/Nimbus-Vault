@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
     sanitizeSegment,
+    validateFileName,
     validateStorageFilePath,
     validateUploadFile,
     validateAvatarFile,
@@ -35,26 +36,34 @@ describe('validateStorageFilePath', () => {
         expect(validateStorageFilePath('user-123/file.png', userId)).toBe('user-123/file.png')
     })
 
-    it('rejects cross-user paths, traversal, and placeholder files', () => {
+    it('rejects cross-user paths, traversal, trash, avatars, and placeholder files', () => {
         expect(validateStorageFilePath('other-user/secret.pdf', userId)).toBeNull()
         expect(validateStorageFilePath('user-123/../other-user/secret.pdf', userId)).toBeNull()
         expect(validateStorageFilePath('user-123/.emptyFolderPlaceholder', userId)).toBeNull()
+        expect(validateStorageFilePath('user-123/.trash/123-secret.pdf', userId)).toBeNull()
+        expect(validateStorageFilePath('user-123/avatars/avatar.png', userId)).toBeNull()
         expect(validateStorageFilePath('user-123', userId)).toBeNull()
     })
 })
 
-describe('validateUploadFile', () => {
-    it('accepts safe documents under 50 MB', () => {
+describe('validateFileName & validateUploadFile', () => {
+    it('accepts safe documents under 50 MB and extensionless names matching blocked extensions', () => {
         expect(validateUploadFile({ name: 'notes.pdf', size: 1024 })).toEqual({
             valid: true,
             fileName: 'notes.pdf',
             error: null,
         })
+        expect(validateUploadFile({ name: 'sys', size: 512 })).toEqual({
+            valid: true,
+            fileName: 'sys',
+            error: null,
+        })
     })
 
-    it('blocks dangerous executable extensions and oversized files', () => {
+    it('blocks dangerous executable extensions on upload and rename, and oversized files', () => {
         expect(validateUploadFile({ name: 'payload.exe', size: 500 })).toMatchObject({ valid: false })
         expect(validateUploadFile({ name: 'script.ps1', size: 500 })).toMatchObject({ valid: false })
+        expect(validateFileName('renamed.exe')).toMatchObject({ valid: false })
         expect(validateUploadFile({ name: 'huge.zip', size: MAX_FILE_SIZE_BYTES + 1 })).toMatchObject({ valid: false })
     })
 })

@@ -45,17 +45,16 @@ describe('POST /api/files/upload-check', () => {
         expect(res.status).toBe(400)
     })
 
-    it('returns 413 when upload exceeds 10 GB user storage quota', async () => {
+    it('returns 413 when upload exceeds 10 GB user storage quota (including trashed items)', async () => {
+        const eqSpy = vi.fn().mockResolvedValue({
+            data: [{ size_bytes: STORAGE_QUOTA_BYTES - 500 }],
+            error: null,
+        })
         mockCreateClient.mockResolvedValue({
             auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
             from: () => ({
                 select: () => ({
-                    eq: () => ({
-                        eq: async () => ({
-                            data: [{ size_bytes: STORAGE_QUOTA_BYTES - 500 }],
-                            error: null,
-                        }),
-                    }),
+                    eq: eqSpy,
                 }),
             }),
         })
@@ -66,6 +65,7 @@ describe('POST /api/files/upload-check', () => {
         })
         const res = await uploadCheck(req)
         expect(res.status).toBe(413)
+        expect(eqSpy).toHaveBeenCalledWith('user_id', 'u1')
     })
 
     it('returns 200 when file is valid and within quota', async () => {
@@ -73,11 +73,9 @@ describe('POST /api/files/upload-check', () => {
             auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
             from: () => ({
                 select: () => ({
-                    eq: () => ({
-                        eq: async () => ({
-                            data: [{ size_bytes: 2048 }],
-                            error: null,
-                        }),
+                    eq: async () => ({
+                        data: [{ size_bytes: 2048 }],
+                        error: null,
                     }),
                 }),
             }),

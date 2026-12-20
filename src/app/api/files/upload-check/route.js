@@ -36,7 +36,6 @@ export async function POST(request) {
             .from('vault_items')
             .select('size_bytes')
             .eq('user_id', user.id)
-            .eq('is_trashed', false)
 
         if (queryError) {
             return NextResponse.json(

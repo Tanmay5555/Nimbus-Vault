@@ -17,7 +17,6 @@ export const metadata = {
 };
 
 import { ThemeProvider } from "@/components/providers/theme-provider"
-import { TimeGradientProvider } from "@/components/providers/time-gradient-provider"
 import { ToastProvider } from "@/components/ui/toast"
 import { ChatWidget } from "@/components/chat-widget"
 
@@ -35,12 +34,10 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <TimeGradientProvider>
-            <ToastProvider>
-              {children}
-              <ChatWidget />
-            </ToastProvider>
-          </TimeGradientProvider>
+          <ToastProvider>
+            {children}
+            <ChatWidget />
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

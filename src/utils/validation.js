@@ -10,6 +10,12 @@ const ALLOWED_AVATAR_MIME_TYPES = new Set([
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
 ])
 
+function getSafeExtension(fileName) {
+    const dotIndex = fileName.lastIndexOf('.')
+    if (dotIndex <= 0 || dotIndex === fileName.length - 1) return ''
+    return fileName.slice(dotIndex + 1).toLowerCase()
+}
+
 export function sanitizeSegment(rawName) {
     if (typeof rawName !== 'string') {
         return { valid: false, value: '', error: 'Name must be a string.' }
@@ -57,6 +63,7 @@ export function validateStorageFilePath(filePath, userId) {
     const segments = normalized.split('/')
     if (segments.some((seg) => !seg || seg === '.' || seg === '..')) return null
     if (segments[0] !== userId || segments.length < 2) return null
+    if (segments[1] === '.trash' || segments[1] === 'avatars') return null
 
     const fileName = segments[segments.length - 1]
     if (fileName === '.emptyFolderPlaceholder') return null
@@ -64,36 +71,46 @@ export function validateStorageFilePath(filePath, userId) {
     return normalized
 }
 
+export function validateFileName(rawName) {
+    const nameCheck = sanitizeSegment(rawName)
+    if (!nameCheck.valid) {
+        return { valid: false, fileName: '', error: nameCheck.error }
+    }
+
+    const ext = getSafeExtension(nameCheck.value)
+    if (ext && BLOCKED_EXTENSIONS.has(ext)) {
+        return {
+            valid: false,
+            fileName: '',
+            error: `File type ".${ext}" is blocked for security reasons.`,
+        }
+    }
+
+    return { valid: true, fileName: nameCheck.value, error: null }
+}
+
 export function validateUploadFile(file) {
     if (!file || typeof file.name !== 'string') {
         return { valid: false, error: 'Invalid file selected.' }
     }
 
-    const nameCheck = sanitizeSegment(file.name)
+    const nameCheck = validateFileName(file.name)
     if (!nameCheck.valid) {
         return { valid: false, error: nameCheck.error }
     }
 
-    const ext = nameCheck.value.split('.').pop()?.toLowerCase() || ''
-    if (BLOCKED_EXTENSIONS.has(ext)) {
-        return {
-            valid: false,
-            error: `File type ".${ext}" is blocked for security reasons.`,
-        }
-    }
-
-    if (typeof file.size !== 'number' || file.size < 0) {
+    if (typeof file.size !== 'number' || Number.isNaN(file.size) || !Number.isFinite(file.size) || file.size < 0) {
         return { valid: false, error: 'Invalid file size.' }
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
         return {
             valid: false,
-            error: `File "${nameCheck.value}" exceeds the 50 MB upload limit.`,
+            error: `File "${nameCheck.fileName}" exceeds the 50 MB upload limit.`,
         }
     }
 
-    return { valid: true, fileName: nameCheck.value, error: null }
+    return { valid: true, fileName: nameCheck.fileName, error: null }
 }
 
 export function validateAvatarFile(file) {

@@ -3,8 +3,47 @@
 import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MessageCircle, X, Send, Minimize2, Maximize2, Loader2, Bot, User, Sparkles } from 'lucide-react';
+import { MessageCircle, X, Send, Minimize2, Maximize2, Loader2, Bot, User } from 'lucide-react';
 import { cn } from '@/utils/cn';
+
+function getLocalAssistantHelp(question) {
+    const q = question.toLowerCase();
+    if (q.includes('share') || q.includes('password') || q.includes('link')) {
+        return (
+            'To share a file with a password:\n' +
+            '1. Hover a file (or open it in the File Inspector) and click Share.\n' +
+            '2. Toggle "Password protection" on and enter a password (4+ characters).\n' +
+            '3. Optionally choose an expiration date, then click "Generate link".\n\n' +
+            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+        );
+    }
+    if (q.includes('storage') || q.includes('limit') || q.includes('quota') || q.includes('size')) {
+        return (
+            'Each NimbusVault Free account includes 10 GB of private storage, with up to 50 MB per uploaded file. ' +
+            'You can track usage on the Dashboard Overview card or under Plan & billing.\n\n' +
+            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+        );
+    }
+    if (q.includes('restore') || q.includes('trash') || q.includes('delete')) {
+        return (
+            'To restore deleted files:\n' +
+            '1. Open "Trash" in the left sidebar.\n' +
+            '2. Click the Restore icon on any file to move it back to its original folder (or use "Empty Trash" to purge permanently).\n\n' +
+            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+        );
+    }
+    if (q.includes('folder')) {
+        return (
+            'To create a folder, click "+ Create new" → "New folder" in the header (or the "+" button next to FOLDERS in the sidebar).\n\n' +
+            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+        );
+    }
+    return (
+        'Live AI chat is not configured yet because OPENAI_API_KEY is missing from .env.local.\n\n' +
+        'Add OPENAI_API_KEY=your_key to .env.local and restart `npm run dev` to enable full AI responses. ' +
+        'In the meantime, you can ask me about password sharing, storage limits, folders, or restoring Trash files.'
+    );
+}
 
 export function ChatWidget() {
     const [isOpen, setIsOpen] = useState(false);
@@ -44,16 +83,21 @@ export function ChatWidget() {
     }, []);
 
     const suggestions = [
-        "How do I share a file with password?",
-        "What is my storage limit?",
-        "How to restore deleted files?"
+        'How do I share a file with a password?',
+        'What is my storage limit?',
+        'How to restore deleted files?',
     ];
 
     const sendMessageText = async (textToSend) => {
-        if (!textToSend.trim() || isLoading) return;
+        const trimmedInput = textToSend.trim();
+        if (!trimmedInput || isLoading) return;
 
-        const userMessage = { id: Date.now().toString(), role: 'user', content: textToSend };
-        setMessages(prev => [...prev, userMessage]);
+        const userMessage = { id: Date.now().toString(), role: 'user', content: trimmedInput };
+        const historyPayload = [...messages, userMessage]
+            .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim().length > 0)
+            .map(({ role, content }) => ({ role, content: content.trim() }));
+
+        setMessages((prev) => [...prev, userMessage]);
         setInput('');
         setIsLoading(true);
 
@@ -61,7 +105,7 @@ export function ChatWidget() {
             const response = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ messages: [...messages, userMessage] })
+                body: JSON.stringify({ messages: historyPayload }),
             });
 
             if (!response.ok) {
@@ -72,15 +116,29 @@ export function ChatWidget() {
                 } catch {}
                 if (response.status === 401) {
                     errMsg = 'Please sign in to use Nimbus AI Assistant.';
+                } else if (response.status === 503) {
+                    setMessages((prev) => [
+                        ...prev,
+                        {
+                            id: (Date.now() + 1).toString(),
+                            role: 'assistant',
+                            content: getLocalAssistantHelp(trimmedInput),
+                        },
+                    ]);
+                    return;
                 }
                 throw new Error(errMsg);
+            }
+
+            if (!response.body) {
+                throw new Error('Empty response from AI server.');
             }
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
 
             const assistantMsgId = (Date.now() + 1).toString();
-            setMessages(prev => [...prev, { id: assistantMsgId, role: 'assistant', content: '' }]);
+            setMessages((prev) => [...prev, { id: assistantMsgId, role: 'assistant', content: '' }]);
 
             let accumulatedContent = '';
 
@@ -91,20 +149,32 @@ export function ChatWidget() {
                 const chunk = decoder.decode(value, { stream: true });
                 accumulatedContent += chunk;
 
-                setMessages(prev => prev.map(msg =>
-                    msg.id === assistantMsgId
-                        ? { ...msg, content: accumulatedContent }
-                        : msg
-                ));
+                setMessages((prev) =>
+                    prev.map((msg) =>
+                        msg.id === assistantMsgId ? { ...msg, content: accumulatedContent } : msg
+                    )
+                );
             }
 
+            if (!accumulatedContent.trim()) {
+                setMessages((prev) =>
+                    prev.map((msg) =>
+                        msg.id === assistantMsgId
+                            ? { ...msg, content: 'No response was returned from the AI service. Please try again.' }
+                            : msg
+                    )
+                );
+            }
         } catch (error) {
             console.error('Chat error:', error);
-            setMessages(prev => [...prev, {
-                id: Date.now().toString(),
-                role: 'assistant',
-                content: error.message || "Sorry, I'm having trouble connecting right now. Please try again."
-            }]);
+            setMessages((prev) => [
+                ...prev,
+                {
+                    id: (Date.now() + 1).toString(),
+                    role: 'assistant',
+                    content: error.message || "Sorry, I'm having trouble connecting right now. Please try again.",
+                },
+            ]);
         } finally {
             setIsLoading(false);
         }
@@ -119,147 +189,155 @@ export function ChatWidget() {
         return (
             <Button
                 onClick={() => setIsOpen(true)}
-                className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white z-50 animate-in fade-in zoom-in duration-300 ring-4 ring-orange-500/20"
+                className="fixed bottom-5 right-5 h-12 w-12 rounded-full shadow-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white z-50 transition-transform hover:scale-105"
                 title="Open Nimbus AI Assistant"
             >
-                <MessageCircle className="h-7 w-7" />
+                <MessageCircle className="h-5 w-5" />
             </Button>
         );
     }
 
     return (
-        <div className={cn(
-            "fixed z-50 transition-all duration-300 ease-in-out shadow-2xl rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900",
-            isMinimized
-                ? "bottom-6 right-6 w-72 h-14"
-                : "bottom-6 right-6 w-[350px] sm:w-[400px] h-[520px] max-h-[82vh]"
-        )}>
+        <div
+            className={cn(
+                'fixed z-50 transition-all duration-200 shadow-2xl rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900',
+                isMinimized
+                    ? 'bottom-5 right-5 w-72 h-13'
+                    : 'bottom-5 right-5 w-[340px] sm:w-[380px] h-[500px] max-h-[82vh]'
+            )}
+        >
             {/* Header */}
             <div
-                className="bg-gradient-to-r from-orange-500 to-amber-600 p-4 flex items-center justify-between cursor-pointer select-none"
+                className="bg-[#2563EB] px-4 py-3.5 flex items-center justify-between cursor-pointer select-none"
                 onClick={() => setIsMinimized(!isMinimized)}
             >
-                <div className="flex items-center gap-2 text-white font-bold text-sm">
-                    <Bot className="w-5 h-5 text-orange-100" />
-                    <span>Nimbus AI Assistant</span>
-                    <span className="bg-white/20 text-[10px] px-2 py-0.5 rounded-full font-semibold">Pro</span>
+                <div className="flex items-center gap-2 text-white font-medium text-xs sm:text-sm">
+                    <Bot className="w-4 h-4 text-blue-100" />
+                    <span>Nimbus Assistant</span>
                 </div>
                 <div className="flex items-center gap-1 text-white/80">
                     <button
-                        onClick={(e) => { e.stopPropagation(); setIsMinimized(!isMinimized); }}
-                        className="p-1.5 hover:bg-white/20 rounded-lg transition-colors"
-                        title={isMinimized ? "Maximize" : "Minimize"}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setIsMinimized(!isMinimized);
+                        }}
+                        className="p-1 hover:bg-white/15 rounded-md transition-colors"
+                        title={isMinimized ? 'Maximize' : 'Minimize'}
                     >
-                        {isMinimized ? <Maximize2 className="w-4 h-4 text-white" /> : <Minimize2 className="w-4 h-4 text-white" />}
+                        {isMinimized ? (
+                            <Maximize2 className="w-3.5 h-3.5 text-white" />
+                        ) : (
+                            <Minimize2 className="w-3.5 h-3.5 text-white" />
+                        )}
                     </button>
                     <button
-                        onClick={(e) => { e.stopPropagation(); setIsOpen(false); }}
-                        className="p-1.5 hover:bg-white/20 rounded-lg transition-colors"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setIsOpen(false);
+                        }}
+                        className="p-1 hover:bg-white/15 rounded-md transition-colors"
                         title="Close"
                     >
-                        <X className="w-4 h-4 text-white" />
+                        <X className="w-3.5 h-3.5 text-white" />
                     </button>
                 </div>
             </div>
 
-            {/* Content (Hidden when minimized) */}
             {!isMinimized && (
-                <div className="flex flex-col h-[calc(100%-56px)]">
-                    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 dark:bg-slate-950/60">
+                <div className="flex flex-col h-[calc(100%-50px)]">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#F7F8FA] dark:bg-slate-950/50">
                         {messages.length === 0 && (
-                            <div className="text-center text-slate-500 dark:text-slate-400 mt-6 space-y-3">
-                                <div className="w-14 h-14 bg-gradient-to-br from-orange-400 to-amber-500 rounded-2xl flex items-center justify-center mx-auto text-white shadow-lg">
-                                    <Bot className="w-7 h-7" />
+                            <div className="text-center text-slate-500 dark:text-slate-400 mt-4 space-y-3">
+                                <div className="w-11 h-11 bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] rounded-xl flex items-center justify-center mx-auto">
+                                    <Bot className="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">Welcome to Nimbus Assistant!</h4>
-                                    <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">Ask me anything about your files, cloud storage limits, or sharing settings.</p>
+                                    <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+                                        How can I help?
+                                    </h4>
+                                    <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+                                        Ask about your files, storage limits, or protected sharing.
+                                    </p>
                                 </div>
 
-                                <div className="pt-2 space-y-2">
-                                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-center gap-1">
-                                        <Sparkles className="w-3 h-3 text-orange-500" /> Suggested Prompts
-                                    </p>
-                                    <div className="flex flex-col gap-1.5">
-                                        {suggestions.map((prompt, idx) => (
-                                            <button
-                                                key={idx}
-                                                onClick={() => sendMessageText(prompt)}
-                                                className="text-left text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 rounded-xl text-slate-700 dark:text-slate-300 hover:border-orange-500 dark:hover:border-orange-500 transition-colors shadow-xs"
-                                            >
-                                                💡 {prompt}
-                                            </button>
-                                        ))}
-                                    </div>
+                                <div className="pt-2 space-y-1.5">
+                                    {suggestions.map((prompt, idx) => (
+                                        <button
+                                            key={idx}
+                                            onClick={() => sendMessageText(prompt)}
+                                            className="w-full text-left text-xs bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:border-[#2563EB] transition-colors"
+                                        >
+                                            {prompt}
+                                        </button>
+                                    ))}
                                 </div>
                             </div>
                         )}
 
-                        {messages.map(m => (
+                        {messages.map((m) => (
                             <div
                                 key={m.id}
-                                className={cn(
-                                    "flex gap-3 max-w-[88%]",
-                                    m.role === 'user' ? "ml-auto flex-row-reverse" : ""
-                                )}
+                                className={cn('flex gap-2.5 max-w-[88%]', m.role === 'user' ? 'ml-auto flex-row-reverse' : '')}
                             >
-                                <div className={cn(
-                                    "w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-xs text-xs font-bold",
-                                    m.role === 'user' ? "bg-orange-500 text-white" : "bg-blue-600 text-white"
-                                )}>
-                                    {m.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+                                <div
+                                    className={cn(
+                                        'w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-medium',
+                                        m.role === 'user'
+                                            ? 'bg-[#2563EB] text-white'
+                                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                    )}
+                                >
+                                    {m.role === 'user' ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
                                 </div>
-                                <div className={cn(
-                                    "p-3 rounded-2xl text-xs sm:text-sm shadow-xs leading-relaxed whitespace-pre-wrap",
-                                    m.role === 'user'
-                                        ? "bg-orange-500 text-white rounded-tr-none"
-                                        : "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-tl-none border border-slate-200 dark:border-slate-800"
-                                )}>
+                                <div
+                                    className={cn(
+                                        'p-2.5 rounded-xl text-xs leading-relaxed whitespace-pre-wrap',
+                                        m.role === 'user'
+                                            ? 'bg-[#2563EB] text-white rounded-tr-xs'
+                                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-tl-xs border border-slate-200/80 dark:border-slate-800'
+                                    )}
+                                >
                                     {m.content}
                                 </div>
                             </div>
                         ))}
 
                         {isLoading && (
-                            <div className="flex gap-3 max-w-[85%]">
-                                <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center shrink-0">
-                                    <Bot className="w-4 h-4" />
+                            <div className="flex gap-2.5 max-w-[85%]">
+                                <div className="w-7 h-7 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full flex items-center justify-center shrink-0">
+                                    <Bot className="w-3.5 h-3.5" />
                                 </div>
-                                <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl rounded-tl-none border border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
-                                    <span className="w-2 h-2 bg-orange-500 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
-                                    <span className="w-2 h-2 bg-orange-500 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
-                                    <span className="w-2 h-2 bg-orange-500 rounded-full animate-bounce"></span>
+                                <div className="bg-white dark:bg-slate-900 px-3 py-2.5 rounded-xl rounded-tl-xs border border-slate-200/80 dark:border-slate-800 flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 bg-[#2563EB] rounded-full animate-bounce [animation-delay:-0.3s]" />
+                                    <span className="w-1.5 h-1.5 bg-[#2563EB] rounded-full animate-bounce [animation-delay:-0.15s]" />
+                                    <span className="w-1.5 h-1.5 bg-[#2563EB] rounded-full animate-bounce" />
                                 </div>
                             </div>
                         )}
                         <div ref={messagesEndRef} />
                     </div>
 
-                    <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
+                    <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                         <form onSubmit={handleSendMessage} className="flex gap-2 relative">
                             <Input
-                                className="pr-10 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-xs sm:text-sm rounded-xl focus:border-orange-500"
+                                className="pr-10 bg-[#F7F8FA] dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 text-xs rounded-lg h-9 focus-visible:ring-[#2563EB]"
                                 value={input}
                                 onChange={(e) => setInput(e.target.value)}
-                                placeholder="Ask Nimbus AI..."
+                                placeholder="Ask Nimbus Assistant..."
                                 ref={inputRef}
                             />
                             <Button
                                 type="submit"
                                 size="icon"
-                                className="absolute right-1 top-1 h-8 w-8 hover:bg-orange-500 hover:text-white text-slate-400 bg-transparent shadow-none rounded-lg transition-colors"
+                                className="absolute right-1 top-1 h-7 w-7 hover:bg-[#2563EB] hover:text-white text-slate-400 bg-transparent shadow-none rounded-md transition-colors"
                                 disabled={isLoading || !input.trim()}
                             >
-                                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                                {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                             </Button>
                         </form>
-                        <div className="text-[10px] text-center text-slate-400 dark:text-slate-500 mt-1.5">
-                            Nimbus AI v2.0 • Secure Cloud Intelligence
-                        </div>
                     </div>
                 </div>
             )}
         </div>
     );
 }
-
