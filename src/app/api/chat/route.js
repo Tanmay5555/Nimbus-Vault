@@ -1,3 +1,4 @@
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { openai } from '@ai-sdk/openai'
 import { streamText } from 'ai'
 import { createClient } from '@/utils/supabase/server'
@@ -29,6 +30,21 @@ function sanitizeMessages(rawMessages) {
     return sanitized
 }
 
+function resolveChatModel() {
+    const geminiApiKey =
+        process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY
+    if (geminiApiKey) {
+        const googleProvider = createGoogleGenerativeAI({ apiKey: geminiApiKey })
+        return googleProvider(process.env.GEMINI_MODEL || 'gemini-2.5-flash')
+    }
+
+    if (process.env.OPENAI_API_KEY) {
+        return openai('gpt-4o-mini')
+    }
+
+    return null
+}
+
 export async function POST(req) {
     try {
         const supabase = await createClient()
@@ -45,7 +61,8 @@ export async function POST(req) {
             )
         }
 
-        if (!process.env.OPENAI_API_KEY) {
+        const model = resolveChatModel()
+        if (!model) {
             return NextResponse.json(
                 { error: 'AI assistant is not configured on this server.' },
                 { status: 503 }
@@ -62,7 +79,7 @@ export async function POST(req) {
         }
 
         const result = streamText({
-            model: openai('gpt-4o-mini'),
+            model,
             messages,
             system: 'You are Nimbus, a helpful AI assistant for a cloud storage platform called NimbusVault. Assist users with file management questions and general inquiries. Keep responses concise and friendly.',
         })
@@ -82,7 +99,7 @@ export async function POST(req) {
                     console.error('Stream Error:', err)
                     if (!hasOutput) {
                         controller.enqueue(
-                            encoder.encode('Unable to reach OpenAI right now. Please verify OPENAI_API_KEY and quota.')
+                            encoder.encode('Unable to reach the AI service right now. Please verify your Gemini/OpenAI API key and quota.')
                         )
                     }
                 }

@@ -14,14 +14,14 @@ function getLocalAssistantHelp(question) {
             '1. Hover a file (or open it in the File Inspector) and click Share.\n' +
             '2. Toggle "Password protection" on and enter a password (4+ characters).\n' +
             '3. Optionally choose an expiration date, then click "Generate link".\n\n' +
-            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+            'Note: Live AI responses require GEMINI_API_KEY (or OPENAI_API_KEY) in .env.local.'
         );
     }
     if (q.includes('storage') || q.includes('limit') || q.includes('quota') || q.includes('size')) {
         return (
             'Each NimbusVault Free account includes 10 GB of private storage, with up to 50 MB per uploaded file. ' +
             'You can track usage on the Dashboard Overview card or under Plan & billing.\n\n' +
-            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+            'Note: Live AI responses require GEMINI_API_KEY (or OPENAI_API_KEY) in .env.local.'
         );
     }
     if (q.includes('restore') || q.includes('trash') || q.includes('delete')) {
@@ -29,18 +29,18 @@ function getLocalAssistantHelp(question) {
             'To restore deleted files:\n' +
             '1. Open "Trash" in the left sidebar.\n' +
             '2. Click the Restore icon on any file to move it back to its original folder (or use "Empty Trash" to purge permanently).\n\n' +
-            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+            'Note: Live AI responses require GEMINI_API_KEY (or OPENAI_API_KEY) in .env.local.'
         );
     }
     if (q.includes('folder')) {
         return (
             'To create a folder, click "+ Create new" → "New folder" in the header (or the "+" button next to FOLDERS in the sidebar).\n\n' +
-            'Note: Live AI responses require OPENAI_API_KEY in .env.local.'
+            'Note: Live AI responses require GEMINI_API_KEY (or OPENAI_API_KEY) in .env.local.'
         );
     }
     return (
-        'Live AI chat is not configured yet because OPENAI_API_KEY is missing from .env.local.\n\n' +
-        'Add OPENAI_API_KEY=your_key to .env.local and restart `npm run dev` to enable full AI responses. ' +
+        'Live AI chat is not configured yet because GEMINI_API_KEY (or OPENAI_API_KEY) is missing from .env.local.\n\n' +
+        'Add GEMINI_API_KEY=your_gemini_api_key to .env.local and restart `npm run dev` to enable full Gemini responses. ' +
         'In the meantime, you can ask me about password sharing, storage limits, folders, or restoring Trash files.'
     );
 }

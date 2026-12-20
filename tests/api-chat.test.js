@@ -31,8 +31,12 @@ describe('POST /api/chat', () => {
         expect(res.status).toBe(401)
     })
 
-    it('returns 503 when OPENAI_API_KEY is missing', async () => {
-        const previousKey = process.env.OPENAI_API_KEY
+    it('returns 503 when both GEMINI_API_KEY and OPENAI_API_KEY are missing', async () => {
+        const previousGemini = process.env.GEMINI_API_KEY
+        const previousGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY
+        const previousOpenai = process.env.OPENAI_API_KEY
+        delete process.env.GEMINI_API_KEY
+        delete process.env.GOOGLE_GENERATIVE_AI_API_KEY
         delete process.env.OPENAI_API_KEY
 
         mockCreateClient.mockResolvedValue({
@@ -46,12 +50,14 @@ describe('POST /api/chat', () => {
         const res = await postChat(req)
         expect(res.status).toBe(503)
 
-        if (previousKey !== undefined) process.env.OPENAI_API_KEY = previousKey
+        if (previousGemini !== undefined) process.env.GEMINI_API_KEY = previousGemini
+        if (previousGoogle !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = previousGoogle
+        if (previousOpenai !== undefined) process.env.OPENAI_API_KEY = previousOpenai
     })
 
-    it('returns 400 for invalid or system-role injected messages', async () => {
-        const previousKey = process.env.OPENAI_API_KEY
-        process.env.OPENAI_API_KEY = 'test-key-not-used-on-400'
+    it('returns 400 for invalid or system-role injected messages when GEMINI_API_KEY is set', async () => {
+        const previousGemini = process.env.GEMINI_API_KEY
+        process.env.GEMINI_API_KEY = 'test-gemini-key-not-used-on-400'
 
         mockCreateClient.mockResolvedValue({
             auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
@@ -64,7 +70,7 @@ describe('POST /api/chat', () => {
         const res = await postChat(req)
         expect(res.status).toBe(400)
 
-        if (previousKey === undefined) delete process.env.OPENAI_API_KEY
-        else process.env.OPENAI_API_KEY = previousKey
+        if (previousGemini === undefined) delete process.env.GEMINI_API_KEY
+        else process.env.GEMINI_API_KEY = previousGemini
     })
 })
